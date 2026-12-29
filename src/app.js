@@ -22,6 +22,37 @@ let revision = 0, loaded = false, pending = false, saving = false, saveTimer, co
 let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selected = keyFor(new Date());
 let query = '';
+const disciplineQuotes = [
+  {
+    text: 'Self-improvement takes dedication and self-discipline.',
+    source: 'https://matttillotson.com/books/cant-hurt-me-david-goggins'
+  },
+  {
+    text: 'hold yourself accountable',
+    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf'
+  }
+];
+const studyPrompts = [
+  'Choose one task and give it your next focus session.',
+  'Write down what you finished today and what comes next.',
+  'Start with the topic you have been avoiding. Give it five minutes.',
+  'Review your plan and make the next step small enough to start.',
+  'Take a short break when needed, then return to your plan.',
+  'Recall a difficult topic you mastered and use that experience today.'
+];
+let motivationIndex = Math.floor(Date.now() / 86400000);
+function motivationContent() {
+  const quote = disciplineQuotes[motivationIndex % disciplineQuotes.length];
+  const prompt = studyPrompts[motivationIndex % studyPrompts.length];
+  return '<div class="motivation-mark" aria-hidden="true">“</div><div class="motivation-copy">' +
+    '<div class="motivation-label">Discipline note</div><p class="motivation-quote">“' + esc(quote.text) + '”</p>' +
+    '<a class="motivation-source" href="' + quote.source + '" target="_blank" rel="noopener noreferrer">David Goggins · Can’t Hurt Me ↗</a>' +
+    '<p class="motivation-prompt"><strong>Study prompt</strong> · ' + esc(prompt) + '</p></div>' +
+    '<button class="motivation-next" data-action="next-motivation" aria-label="Next discipline note" title="Next discipline note">' + icon('reset', 17) + '<span>Next</span></button>';
+}
+function motivationCard() {
+  return '<section class="motivation-card" id="motivationCard" aria-label="Daily motivation">' + motivationContent() + '</section>';
+}
 function notify(message) {
   $('toast').textContent = message;
   $('toast').hidden = false;
@@ -242,6 +273,7 @@ function render() {
     '<div class="topbar"><div class="breadcrumb">Workspace ' + icon('chevron', 13) + '<strong>' + labels[page] + '</strong></div>' +
     '<div class="topbar-tools"><span class="top-date">' + esc(dateText(new Date(), { weekday: 'short', month: 'short', day: 'numeric' })) + '</span>' +
     '<button class="local-pill" data-action="save-status" title="Review save status"><i class="status-dot"></i><span id="storageBadge">Database saved</span></button></div></div>' +
+    motivationCard() +
     (page === 'focus' ? focusPage() : page === 'items' ? itemsPage() : page === 'calendar' ? calendarPage() : journalPage()) + '</main></div>';
   if (page === 'focus') {
     $('subject').addEventListener('input', e => { state.subject = e.target.value; persist(); });
@@ -463,7 +495,10 @@ document.addEventListener('click', e => {
   if (target.dataset.day) { selected = target.dataset.day; renderCalendar(); return; }
   const action = target.dataset.action;
   if (!action) return;
-  if (action === 'save-status') {
+  if (action === 'next-motivation') {
+    motivationIndex++; $('motivationCard').innerHTML = motivationContent();
+    $('motivationCard').querySelector('button').focus();
+  } else if (action === 'save-status') {
     if (sessionExpired) showReauth();
     else if (conflict) showConflict();
     else if (pending) flush();
