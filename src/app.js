@@ -24,30 +24,38 @@ let selected = keyFor(new Date());
 let query = '';
 const disciplineQuotes = [
   {
+    text: '…you will die without ever realizing your true potential.',
+    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=8',
+    prompt: 'What would you regret leaving unexplored? Give it one focused session today.'
+  },
+  {
     text: 'Self-improvement takes dedication and self-discipline.',
-    source: 'https://matttillotson.com/books/cant-hurt-me-david-goggins'
+    source: 'https://matttillotson.com/books/cant-hurt-me-david-goggins',
+    prompt: 'Set a study time you can keep, even on days when motivation is low.'
   },
   {
     text: 'hold yourself accountable',
-    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf'
+    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=10',
+    prompt: 'Review yesterday’s plan. Record what you completed and choose the next step.'
+  },
+  {
+    text: 'motivation is crap',
+    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=8',
+    prompt: 'Start the timer for five minutes. Let the routine carry you into the work.'
+  },
+  {
+    text: 'relish failure',
+    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=10',
+    prompt: 'Pick one mistake from your last session and work out what it can teach you.'
   }
 ];
-const studyPrompts = [
-  'Choose one task and give it your next focus session.',
-  'Write down what you finished today and what comes next.',
-  'Start with the topic you have been avoiding. Give it five minutes.',
-  'Review your plan and make the next step small enough to start.',
-  'Take a short break when needed, then return to your plan.',
-  'Recall a difficult topic you mastered and use that experience today.'
-];
-let motivationIndex = Math.floor(Date.now() / 86400000);
+let motivationIndex = 0;
 function motivationContent() {
   const quote = disciplineQuotes[motivationIndex % disciplineQuotes.length];
-  const prompt = studyPrompts[motivationIndex % studyPrompts.length];
   return '<div class="motivation-mark" aria-hidden="true">“</div><div class="motivation-copy">' +
-    '<div class="motivation-label">Discipline note</div><p class="motivation-quote">“' + esc(quote.text) + '”</p>' +
+    '<div class="motivation-label">Discipline note · ' + (motivationIndex % disciplineQuotes.length + 1) + ' of ' + disciplineQuotes.length + '</div><p class="motivation-quote">“' + esc(quote.text) + '”</p>' +
     '<a class="motivation-source" href="' + quote.source + '" target="_blank" rel="noopener noreferrer">David Goggins · Can’t Hurt Me ↗</a>' +
-    '<p class="motivation-prompt"><strong>Study prompt</strong> · ' + esc(prompt) + '</p></div>' +
+    '<p class="motivation-prompt"><strong>Study prompt</strong> · ' + esc(quote.prompt) + '</p></div>' +
     '<button class="motivation-next" data-action="next-motivation" aria-label="Next discipline note" title="Next discipline note">' + icon('reset', 17) + '<span>Next</span></button>';
 }
 function motivationCard() {
