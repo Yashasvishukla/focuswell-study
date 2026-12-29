@@ -22,44 +22,12 @@ let revision = 0, loaded = false, pending = false, saving = false, saveTimer, co
 let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selected = keyFor(new Date());
 let query = '';
-const disciplineQuotes = [
-  {
-    text: '…you will die without ever realizing your true potential.',
-    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=8',
-    prompt: 'What would you regret leaving unexplored? Give it one focused session today.'
-  },
-  {
-    text: 'Self-improvement takes dedication and self-discipline.',
-    source: 'https://matttillotson.com/books/cant-hurt-me-david-goggins',
-    prompt: 'Set a study time you can keep, even on days when motivation is low.'
-  },
-  {
-    text: 'hold yourself accountable',
-    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=10',
-    prompt: 'Review yesterday’s plan. Record what you completed and choose the next step.'
-  },
-  {
-    text: 'motivation is crap',
-    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=8',
-    prompt: 'Start the timer for five minutes. Let the routine carry you into the work.'
-  },
-  {
-    text: 'relish failure',
-    source: 'https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=10',
-    prompt: 'Pick one mistake from your last session and work out what it can teach you.'
-  }
-];
-let motivationIndex = 0;
-function motivationContent() {
-  const quote = disciplineQuotes[motivationIndex % disciplineQuotes.length];
-  return '<div class="motivation-mark" aria-hidden="true">“</div><div class="motivation-copy">' +
-    '<div class="motivation-label">Discipline note · ' + (motivationIndex % disciplineQuotes.length + 1) + ' of ' + disciplineQuotes.length + '</div><p class="motivation-quote">“' + esc(quote.text) + '”</p>' +
-    '<a class="motivation-source" href="' + quote.source + '" target="_blank" rel="noopener noreferrer">David Goggins · Can’t Hurt Me ↗</a>' +
-    '<p class="motivation-prompt"><strong>Study prompt</strong> · ' + esc(quote.prompt) + '</p></div>' +
-    '<button class="motivation-next" data-action="next-motivation" aria-label="Next discipline note" title="Next discipline note">' + icon('reset', 17) + '<span>Next</span></button>';
-}
 function motivationCard() {
-  return '<section class="motivation-card" id="motivationCard" aria-label="Daily motivation">' + motivationContent() + '</section>';
+  return '<section class="motivation-card" aria-label="Discipline note"><div class="motivation-mark" aria-hidden="true">“</div><div class="motivation-copy">' +
+    '<div class="motivation-label">Discipline note</div>' +
+    '<p class="motivation-quote">“You are in danger of living a life so comfortable and soft that you will die without ever realizing your true potential.”</p>' +
+    '<a class="motivation-source" href="https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=8" target="_blank" rel="noopener noreferrer">David Goggins · Can’t Hurt Me ↗</a>' +
+    '</div></section>';
 }
 function notify(message) {
   $('toast').textContent = message;
@@ -503,10 +471,7 @@ document.addEventListener('click', e => {
   if (target.dataset.day) { selected = target.dataset.day; renderCalendar(); return; }
   const action = target.dataset.action;
   if (!action) return;
-  if (action === 'next-motivation') {
-    motivationIndex++; $('motivationCard').innerHTML = motivationContent();
-    $('motivationCard').querySelector('button').focus();
-  } else if (action === 'save-status') {
+  if (action === 'save-status') {
     if (sessionExpired) showReauth();
     else if (conflict) showConflict();
     else if (pending) flush();

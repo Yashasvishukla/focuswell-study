@@ -206,26 +206,8 @@ h1 { font-weight: 720; letter-spacing: -2.7px; }
 .motivation-quote { margin: 4px 0; font-size: clamp(17px, 1.65vw, 23px); font-weight: 650; letter-spacing: -.45px; line-height: 1.3; }
 .motivation-source { color: #dce6ff; font-size: 12px; text-decoration: none; }
 .motivation-source:hover { text-decoration: underline; }
-.motivation-prompt { margin-top: 7px; color: #d6e1fa; font-size: 13px; line-height: 1.4; }
-.motivation-prompt strong { color: #fff; font-weight: 650; }
-.motivation-next {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  padding: 8px 11px;
-  border: 1px solid #ffffff42;
-  border-radius: 10px;
-  background: #ffffff14;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-}
-.motivation-next:hover { background: #ffffff28; }
-.motivation-next:focus-visible, .motivation-source:focus-visible { outline-color: #fff; }
+.motivation-source:focus-visible { outline-color: #fff; }
 @media (max-width: 650px) {
   .motivation-card { gap: 10px; padding: 14px 12px; margin-top: 15px; }
   .motivation-mark { width: 30px; height: 30px; font-size: 32px; border-radius: 9px; padding-top: 8px; align-self: start; }
-  .motivation-next span { display: none; }
-  .motivation-next { padding: 7px; }
 }
