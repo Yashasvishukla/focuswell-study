@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "A private, local-first Pomodoro study workspace",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",

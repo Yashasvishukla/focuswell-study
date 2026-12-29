@@ -1,45 +1,49 @@
 # Focuswell
 
-A private, local first Pomodoro workspace for studying. The interface uses system typography, clear controls and a responsive layout inspired by Apple design.
+A Pomodoro workspace with a study planner, journal and calendar. Study items move through New, In progress and Done. Each parent can contain subtasks. Start a focus timer from a parent card.
 
 ## Run locally
 
-Use Node.js 20 or later.
+Use Node.js 22 or later.
 
-~~~sh
+```sh
 npm run dev
-~~~
+```
 
-Open http://localhost:3000. No dependencies or environment variables are required. Set \`PORT\` to use another port.
+Open http://localhost:3000 and sign in with `focuswell-local`. Local data is saved in `.data/focuswell.sqlite`. Set `WORKSPACE_PASSWORD` and `SESSION_SECRET` to override the development defaults.
 
 ## Deploy to Vercel
 
-1. Import the GitHub repository into Vercel.
-2. Select **Other** as the framework preset if prompted.
-3. Use \`npm run build\` as the build command and \`dist\` as the output directory. The included \`vercel.json\` supplies these settings.
-4. Deploy. No environment variables or server services are needed.
+1. Create a Turso database and a database token with write access.
+2. Import this repository into Vercel with the Other preset.
+3. Set these environment variables in the Vercel project.
 
-## Features
+| Variable | Value |
+| --- | --- |
+| `TURSO_DATABASE_URL` | Database URL beginning with `libsql://` or `https://` |
+| `TURSO_AUTH_TOKEN` | Turso database token |
+| `WORKSPACE_PASSWORD` | A strong, unique workspace password |
+| `SESSION_SECRET` | A random secret of at least 32 characters |
 
-- Start, pause, resume, reset and save a focus session early.
-- Configure focus and break lengths, a daily goal and an optional completion sound.
-- Record study labels and notes. Review, edit, add or delete sessions in the journal.
-- Browse a calendar with focused time for each local day.
-- Export and restore JSON backups from Settings. Version 1 backups from the original standalone app are supported.
-- Timer state survives a page reload. A running timer completes at its scheduled time when the app is reopened.
+4. Deploy. The included configuration builds `dist` and Vercel serves the API functions from `api/`.
 
-## Data and privacy
+Generate a secret with `openssl rand -hex 32`. Use separate databases for preview and production deployments.
 
-Data is stored in the current browser's local storage. It stays on that device and browser, and is not synced between devices. Clearing site data removes it. Export a backup before changing browsers or clearing storage. A deployed site has a different storage origin from the original local HTML file, so import a backup to move existing history.
+Vercel functions have an ephemeral filesystem, so production uses Turso's SQLite compatible database over HTTPS. See [Vercel filesystem support](https://vercel.com/docs/functions/runtimes) and the [libSQL HTTP protocol](https://github.com/tursodatabase/libsql/blob/main/docs/HTTP_V2_SPEC.md).
 
-Timer time is based on elapsed wall clock time. Pause before stepping away if you do not want that time counted. Breaks do not count as focused time. Sessions spanning midnight are split across local dates.
+## Storage and access
+
+The workspace uses one password for all devices. Sessions, notes, settings, timer state and planner items are stored in SQLite. Changes are saved automatically. Concurrent edits use a revision check and prompt before replacing another tab's changes.
+
+Use Settings to export or import a backup. For data from the previous browser version, use Import old browser data when available on the same origin, or export from the old app and import the JSON here. Import replaces the current workspace.
+
+The app is intended for one private workspace. Keep the password and database token private. The hosted database must be provisioned before the app can save data.
 
 ## Development
 
-~~~sh
-npm test
+```sh
 npm run build
 npm start
-~~~
+```
 
-The build copies the static app into \`dist/\`. The app has no runtime dependencies, analytics or external requests.
+The timer uses wall clock time and completes at its scheduled end when the app is reopened. Pause it before stepping away to exclude that time.

@@ -1,12 +1,18 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
+import { handle } from '../server/api.js';
 const root = resolve(process.argv.includes('--dist') ? 'dist' : '.');
 const port = Number(process.env.PORT || 3000);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (pathname === '/api/workspace' || pathname === '/api/session') {
+      await handle(req, res, pathname.split('/').pop());
+      return;
+    }
+    if (pathname !== '/' && pathname !== '/index.html' && !pathname.startsWith('/src/') && !['/icon.svg', '/manifest.webmanifest'].includes(pathname)) throw new Error('Not found');
     const publicAsset = !process.argv.includes('--dist') && ['/icon.svg', '/manifest.webmanifest'].includes(pathname);
     const path = resolve(root, (publicAsset ? './public' : '.') + (pathname === '/' ? '/index.html' : pathname));
     if (!path.startsWith(root + sep) || !types[extname(path)]) throw new Error('Not found');

@@ -5,7 +5,7 @@ export function newTimer(mode, settings) {
   return { mode, remaining: settings[mode] * 60000, end: null, segments: [] };
 }
 export function freshState() {
-  return { version: 2, settings: { ...DEFAULTS }, timer: newTimer('focus', DEFAULTS), entries: [], subject: '', notes: '', cycle: 0 };
+  return { version: 2, settings: { ...DEFAULTS }, timer: newTimer('focus', DEFAULTS), entries: [], items: [], subject: '', notes: '', cycle: 0 };
 }
 export function keyFor(date) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
@@ -92,6 +92,11 @@ export function validState(s) {
     MODES.every(m => Number.isInteger(s.settings[m]) && s.settings[m] >= 1 && s.settings[m] <= 180) &&
     Number.isInteger(s.settings.goal) && s.settings.goal >= 1 && s.settings.goal <= 1440 &&
     typeof s.settings.sound === 'boolean' && typeof s.subject === 'string' && typeof s.notes === 'string' &&
+    (s.items === undefined || (Array.isArray(s.items) && s.items.length <= 5000 && s.items.every(i =>
+      i && typeof i.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(i.id) &&
+      (i.parentId === null || (typeof i.parentId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(i.parentId))) &&
+      typeof i.title === 'string' && i.title.length <= 120 && typeof i.notes === 'string' &&
+      ['New', 'In progress', 'Done'].includes(i.status)))) &&
     Number.isInteger(s.cycle) && s.cycle >= 0 && s.cycle < 4 && s.timer &&
     MODES.includes(s.timer.mode) && number(s.timer.remaining) && s.timer.remaining <= s.settings[s.timer.mode] * 60000 &&
     (s.timer.end === null || (number(s.timer.end) && s.timer.end >= s.timer.remaining)) && segments(s.timer.segments) &&

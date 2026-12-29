@@ -15,12 +15,9 @@ function icon(name, size = 20) {
 }
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const labels = { focus: 'Focus timer', calendar: 'Calendar', journal: 'Study journal' };
+const labels = { focus: 'Focus timer', items: 'Study planner', calendar: 'Calendar', journal: 'Study journal' };
 let state = freshState(), storageOK = true, page = 'focus', toastTimeout;
-try {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (raw) state = importBackup(JSON.parse(raw));
-} catch { storageOK = false; }
+let revision = 0, loaded = false, pending = false, saving = false, saveTimer, conflict = null, sessionExpired = false;
 let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selected = keyFor(new Date());
 let query = '';
@@ -31,13 +28,60 @@ function notify(message) {
   toastTimeout = setTimeout(() => { $('toast').hidden = true; }, 3500);
 }
 function persist() {
+  if (!loaded) return;
+  pending = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 250);
+}
+async function flush() {
+  if (!loaded || saving || !pending || conflict || sessionExpired) return;
+  saving = true; pending = false;
+  const snapshot = JSON.stringify({ revision, state });
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    storageOK = true;
+    const response = await fetch('/api/workspace', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: snapshot });
+    const result = await response.json();
+    if (response.status === 401) {
+      pending = true; storageOK = false; sessionExpired = true; showReauth(); return;
+    }
+    if (response.status === 409) {
+      conflict = result; pending = true; storageOK = false;
+      showConflict(); return;
+    }
+    if (!response.ok) throw new Error(result.error);
+    revision = result.revision; storageOK = true;
   } catch {
-    storageOK = false;
-    notify('Storage is unavailable. Export a backup in Settings to keep your work.');
+    pending = true; storageOK = false; notify('Could not save. Check your connection; retry in a few seconds.');
+  } finally {
+    saving = false;
+    if (pending && !conflict && !sessionExpired) { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 3000); }
+    updateStorageBadge();
   }
+}
+function showReauth() {
+  modal('Sign in again', '<p class="dialog-copy">Your session expired. Sign in to save your pending changes.</p>' +
+    field('Workspace password', 'reauthPassword', '', 'password', 'required autocomplete="current-password"'), { label: 'Sign in' }, () => {});
+  $('modalForm').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('reauthPassword').value }) });
+      if (!r.ok) throw new Error('Could not sign in. Try again.');
+      sessionExpired = false; dialog.close(); flush();
+    } catch (error) { $('formError').textContent = error.message; $('formError').hidden = false; }
+  };
+}
+function updateStorageBadge() {
+  if ($('storageBadge')) $('storageBadge').textContent = !storageOK ? 'Save unavailable' : pending || saving ? 'Saving…' : 'Database saved';
+}
+function showConflict() {
+  notify('Another tab changed this workspace. Review the save conflict.');
+  modal('Workspace changed', '<p class="dialog-copy">Another tab saved changes. Load its version, or keep this tab’s changes using the latest revision.</p>' +
+    '<button type="button" class="btn btn-secondary" id="loadLatest">Load latest version</button>', { label: 'Keep this version' }, () => {
+      revision = conflict.revision; conflict = null; persist();
+    });
+  $('loadLatest').onclick = () => {
+    state = conflict.state; revision = conflict.revision; conflict = null; pending = false; storageOK = true;
+    dialog.close(); render();
+  };
 }
 function formatTime(ms) {
   const sec = Math.ceil(Math.max(0, ms) / 1000);
@@ -79,7 +123,7 @@ function settle() {
   return true;
 }
 function sidebar() {
-  const navIcons = { focus: 'timer', calendar: 'calendar', journal: 'book' };
+  const navIcons = { focus: 'timer', items: 'target', calendar: 'calendar', journal: 'book' };
   return '<aside class="sidebar"><div class="brand"><div class="brand-icon">' + icon('timer', 26) + '</div><div><div class="brand-name">Focuswell</div><div class="brand-caption">Study workspace</div></div></div>' +
     '<div><div class="nav-label">Workspace</div><nav class="nav" aria-label="Main navigation">' +
     Object.keys(labels).map(p => '<button class="nav-button" data-page="' + p + '" ' + (page === p ? 'aria-current="page"' : '') + '>' + icon(navIcons[p]) + '<span>' + labels[p] + '</span></button>').join('') +
@@ -125,11 +169,58 @@ function journalPage() {
   return heading('Study history', 'Study journal', 'Your saved sessions and notes.', button('Add session', 'add', 'btn-primary', 'plus')) +
     '<div class="field search-field"><label for="search">Search sessions</label><input id="search" type="search" placeholder="Search labels or notes…" value="' + esc(query) + '"></div><div class="card" id="journalList"></div>';
 }
+const stages = ['New', 'In progress', 'Done'];
+function itemsPage() {
+  const parents = state.items.filter(i => !i.parentId);
+  const card = item => {
+    const children = state.items.filter(i => i.parentId === item.id);
+    const done = children.filter(i => i.status === 'Done').length;
+    return '<article class="card study-item"><div class="card-heading"><h3>' + esc(item.title) + '</h3></div>' +
+      (item.notes ? '<p class="small">' + esc(item.notes) + '</p>' : '') +
+      '<div class="item-controls"><label class="sr-only" for="status-' + item.id + '">Status</label><select id="status-' + item.id + '" data-status="' + item.id + '">' +
+      stages.map(s => '<option ' + (item.status === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></div>' +
+      (children.length ? '<div class="small item-progress">' + done + ' of ' + children.length + ' subtasks done</div><div class="track"><span style="width:' + (done / children.length * 100) + '%"></span></div>' : '') +
+      children.map(c => '<div class="subtask"><button class="sub-toggle" data-action="sub-toggle" data-id="' + c.id + '" aria-label="Toggle ' + esc(c.title) + '">' + (c.status === 'Done' ? icon('check', 16) : '○') + '</button><span>' + esc(c.title) + '</span>' +
+        button('Edit', 'item-edit', 'btn-quiet', '', 'data-id="' + c.id + '"') + '</div>').join('') +
+      '<div class="inline-actions item-actions">' + button('Focus', 'item-focus', 'btn-primary', 'play', 'data-id="' + item.id + '"') +
+      button('Subtask', 'item-add', 'btn-secondary', 'plus', 'data-id="' + item.id + '"') +
+      button('Edit', 'item-edit', 'btn-quiet', '', 'data-id="' + item.id + '"') + '</div></article>';
+  };
+  return heading('Study workspace', 'Study planner', 'Organize what you are studying and track your progress.', button('Add item', 'item-add', 'btn-primary', 'plus')) +
+    '<div class="planner">' + stages.map(stage => {
+      const group = parents.filter(i => i.status === stage);
+      return '<section class="planner-column"><div class="section-heading"><h2>' + stage + '</h2><span class="badge">' + group.length + '</span></div>' +
+        (group.length ? group.map(card).join('') : '<div class="planner-empty">No items yet</div>') + '</section>';
+    }).join('') + '</div>';
+}
+function editItem(id, parentId) {
+  const item = state.items.find(i => i.id === id);
+  const content = field(parentId || item?.parentId ? 'Subtask name' : 'Study item name', 'itemTitle', item?.title || '', 'text', 'maxlength="120" required') +
+    '<div class="field"><label for="itemStatus">Status</label><select id="itemStatus" name="itemStatus">' +
+    stages.map(s => '<option ' + ((item?.status || 'New') === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></div>' +
+    noteField('itemNotes', item?.notes || '', 'Optional details');
+  modal(item ? 'Edit study item' : parentId ? 'Add subtask' : 'Add study item', content, { label: 'Save item' }, form => {
+    const title = String(form.get('itemTitle')).trim();
+    if (!title) throw new Error('Enter an item name.');
+    const updated = { id: item?.id || crypto.randomUUID(), parentId: item?.parentId || parentId || null,
+      title, status: String(form.get('itemStatus')), notes: String(form.get('itemNotes')) };
+    if (item) state.items = state.items.map(i => i.id === id ? updated : i);
+    else state.items.push(updated);
+  });
+  if (item) {
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'btn btn-danger'; del.textContent = 'Delete item';
+    dialog.querySelector('.actions').prepend(del);
+    del.onclick = () => confirm('Delete study item?', 'This also removes its subtasks.', 'Delete item', () => {
+      state.items = state.items.filter(i => i.id !== id && i.parentId !== id);
+    }, true);
+  }
+}
 function render() {
   $('app').innerHTML = '<div class="app-shell">' + sidebar() + '<main class="main" id="main" tabindex="-1">' +
     '<div class="topbar"><div class="breadcrumb">Workspace ' + icon('chevron', 13) + '<strong>' + labels[page] + '</strong></div>' +
-    '<span class="local-pill"><i class="status-dot"></i>' + (storageOK ? 'Local workspace' : 'Storage unavailable') + '</span></div>' +
-    (page === 'focus' ? focusPage() : page === 'calendar' ? calendarPage() : journalPage()) + '</main></div>';
+    '<button class="local-pill" data-action="save-status" title="Review save status"><i class="status-dot"></i><span id="storageBadge">Database saved</span></button></div>' +
+    (page === 'focus' ? focusPage() : page === 'items' ? itemsPage() : page === 'calendar' ? calendarPage() : journalPage()) + '</main></div>';
   if (page === 'focus') {
     $('subject').addEventListener('input', e => { state.subject = e.target.value; persist(); });
     $('notes').addEventListener('input', e => { state.notes = e.target.value; persist(); });
@@ -141,6 +232,7 @@ function render() {
   }
   if (page === 'calendar') renderCalendar();
   updateLive();
+  updateStorageBadge();
 }
 function updateLive() {
   if (!$('sideGoal')) return;
@@ -276,15 +368,19 @@ function exportBackup() {
 }
 function settings() {
   const s = state.settings;
+  let legacy = null;
+  try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) legacy = importBackup(JSON.parse(raw)); } catch { /* No usable browser backup. */ }
   const content = '<div class="field-grid">' +
     field('Focus minutes', 'focusMinutes', s.focus, 'number', 'min="1" max="180" required') +
     field('Short break', 'shortMinutes', s.short, 'number', 'min="1" max="180" required') +
     field('Long break', 'longMinutes', s.long, 'number', 'min="1" max="180" required') +
     field('Daily goal (minutes)', 'goalMinutes', s.goal, 'number', 'min="1" max="1440" required') + '</div>' +
     '<label class="check"><input type="checkbox" name="sound" ' + (s.sound ? 'checked' : '') + '> Play a sound when the timer ends</label>' +
-    '<div class="dialog-tools"><h3>Local data</h3><p class="dialog-copy">Sessions stay in this browser. Export a backup to move them to another device.</p>' +
+    '<div class="dialog-tools"><h3>Workspace data</h3><p class="dialog-copy">Your workspace is saved in SQLite. Export a backup for your records.</p>' +
     '<div class="inline-actions" style="margin-top:12px"><button type="button" class="btn btn-secondary" id="exportBtn">Export backup</button>' +
-    '<button type="button" class="btn btn-secondary" id="importBtn">Import backup</button><input id="backupFile" type="file" accept=".json,application/json" hidden></div></div>';
+    '<button type="button" class="btn btn-secondary" id="importBtn">Import backup</button><button type="button" class="btn btn-secondary" id="logoutBtn">Sign out</button>' +
+    (legacy ? '<button type="button" class="btn btn-secondary" id="legacyBtn">Import old browser data</button>' : '') +
+    '<input id="backupFile" type="file" accept=".json,application/json" hidden></div></div>';
   modal('Workspace settings', content, { label: 'Save settings' }, form => {
     const next = { focus: Number(form.get('focusMinutes')), short: Number(form.get('shortMinutes')), long: Number(form.get('longMinutes')), goal: Number(form.get('goalMinutes')), sound: form.has('sound') };
     const changed = MODES.some(m => next[m] !== s[m]);
@@ -294,6 +390,14 @@ function settings() {
     notify('Settings saved.');
   });
   $('exportBtn').onclick = exportBackup;
+  if (legacy) $('legacyBtn').onclick = () => confirm('Import browser data?', 'This replaces the current database workspace. Export a backup first if you need to keep it.', 'Import data', () => {
+    state = legacy; state.items ||= []; completeTimer(state, Date.now()); notify('Browser data imported.');
+  }, true);
+  $('logoutBtn').onclick = async () => {
+    if (pending || saving || conflict) { notify('Resolve pending saves before signing out.'); return; }
+    await fetch('/api/session', { method: 'DELETE' });
+    dialog.close(); loaded = false; state = freshState(); loginScreen();
+  };
   $('importBtn').onclick = () => $('backupFile').click();
   $('backupFile').onchange = async e => {
     const file = e.target.files[0];
@@ -302,7 +406,7 @@ function settings() {
       if (file.size > 25000000) throw new Error('Backup is too large.');
       const restored = importBackup(JSON.parse(await file.text()));
       confirm('Restore backup?', 'This will replace the current workspace and timer with the backup.', 'Restore backup', () => {
-        state = restored; completeTimer(state, Date.now()); notify('Backup restored.');
+        state = restored; state.items ||= []; completeTimer(state, Date.now()); notify('Backup restored.');
       }, true);
     } catch (error) {
       $('formError').textContent = error.message || 'Invalid backup.';
@@ -322,7 +426,27 @@ document.addEventListener('click', e => {
   if (target.dataset.day) { selected = target.dataset.day; renderCalendar(); return; }
   const action = target.dataset.action;
   if (!action) return;
-  if (action === 'toggle') {
+  if (action === 'save-status') {
+    if (sessionExpired) showReauth();
+    else if (conflict) showConflict();
+    else if (pending) flush();
+  } else if (action === 'item-add') editItem(null, target.dataset.id);
+  else if (action === 'item-edit') editItem(target.dataset.id);
+  else if (action === 'sub-toggle') {
+    const item = state.items.find(i => i.id === target.dataset.id);
+    if (item) { item.status = item.status === 'Done' ? 'New' : 'Done'; persist(); render(); }
+  } else if (action === 'item-focus') {
+    const item = state.items.find(i => i.id === target.dataset.id);
+    if (!item) return;
+    const start = () => {
+      item.status = 'In progress'; state.subject = item.title;
+      state.timer = newTimer('focus', state.settings);
+      startTimer(state.timer, Date.now()); page = 'focus'; persist(); render();
+    };
+    if (segmentTime(activeSegments(state.timer, Date.now())) >= 1000)
+      confirm('Start this item?', 'Your current focus time will be saved before starting.', 'Start focus', () => { finishTimer(state, Date.now(), true); start(); });
+    else start();
+  } else if (action === 'toggle') {
     if (settle()) { render(); return; }
     if (state.timer.end === null) startTimer(state.timer, Date.now());
     else pauseTimer(state.timer, Date.now());
@@ -349,18 +473,46 @@ document.addEventListener('keydown', e => {
   if (e.code !== 'Space' || e.repeat || dialog.open || page !== 'focus' || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(document.activeElement.tagName)) return;
   e.preventDefault(); $('toggle').click();
 });
-window.addEventListener('storage', e => {
-  if (e.key !== STORAGE_KEY || !e.newValue) return;
-  try {
-    state = importBackup(JSON.parse(e.newValue));
-    if (dialog.open) dialog.close();
-    settle(); render(); notify('Workspace updated from another tab.');
-  } catch { /* Ignore invalid data from other tabs. */ }
+document.addEventListener('change', e => {
+  if (!e.target.dataset.status) return;
+  const item = state.items.find(i => i.id === e.target.dataset.status);
+  if (item && stages.includes(e.target.value)) { item.status = e.target.value; persist(); render(); }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (settle()) render(); else updateLive(); } });
-if (settle()) persist();
-render();
+document.addEventListener('visibilitychange', () => { if (loaded && !document.hidden) { if (settle()) render(); else updateLive(); } });
+window.addEventListener('beforeunload', e => {
+  if (pending || saving) { e.preventDefault(); e.returnValue = ''; }
+});
+function loginScreen(message = '') {
+  $('app').innerHTML = '<main class="login-wrap"><div class="card login-card"><div class="brand-icon">' + icon('timer', 26) + '</div>' +
+    '<h1>Focuswell</h1><p class="subtitle">Sign in to your study workspace.</p><form id="loginForm">' +
+    field('Workspace password', 'password', '', 'password', 'autocomplete="current-password" required') +
+    '<p class="error" id="loginError">' + esc(message) + '</p><button class="btn btn-primary" type="submit">Sign in</button></form></div></main>';
+  $('loginForm').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('password').value }) });
+      if (!r.ok) throw new Error('Could not sign in. Check your password and try again.');
+      await boot();
+    } catch (error) { $('loginError').textContent = error.message; }
+  };
+}
+async function boot() {
+  try {
+    const response = await fetch('/api/workspace', { cache: 'no-store' });
+    if (response.status === 401) { loginScreen(); return; }
+    if (!response.ok) throw new Error('Workspace unavailable. Check server configuration.');
+    const result = await response.json();
+    state = importBackup(result.state); state.items ||= [];
+    revision = result.revision; loaded = true; storageOK = true;
+    if (settle()) persist();
+    render();
+  } catch (error) {
+    loginScreen(error.message + ' Please try again.');
+  }
+}
+boot();
 setInterval(() => {
+  if (!loaded) return;
   if (settle()) render();
   else updateLive();
 }, 500);
