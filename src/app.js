@@ -26,7 +26,7 @@ function motivationCard() {
   return '<section class="motivation-card" aria-label="Discipline note"><div class="motivation-mark" aria-hidden="true">“</div><div class="motivation-copy">' +
     '<div class="motivation-label">Discipline note</div>' +
     '<p class="motivation-quote">“You are in danger of living a life so comfortable and soft that you will die without ever realizing your true potential.”</p>' +
-    '<a class="motivation-source" href="https://davidgoggins.com/wp-content/uploads/2022/05/CantHurtMe-Intro.pdf#page=8" target="_blank" rel="noopener noreferrer">David Goggins · Can’t Hurt Me ↗</a>' +
+    '<p class="motivation-source">David Goggins · Can’t Hurt Me</p>' +
     '</div></section>';
 }
 function notify(message) {
