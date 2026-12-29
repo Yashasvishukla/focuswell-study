@@ -18,7 +18,7 @@ const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const labels = { focus: 'Focus timer', items: 'Study board', calendar: 'Calendar', journal: 'Study journal' };
 let state = freshState(), storageOK = true, page = 'focus', toastTimeout;
-let revision = 0, loaded = false, pending = false, saving = false, saveTimer, conflict = null, sessionExpired = false;
+let revision = 0, loaded = false, pending = false, saving = false, saveTimer, conflict = null, sessionExpired = false, accountId = null;
 let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selected = keyFor(new Date());
 let query = '';
@@ -37,7 +37,7 @@ function persist() {
 async function flush() {
   if (!loaded || saving || !pending || conflict || sessionExpired) return;
   saving = true; pending = false;
-  const snapshot = JSON.stringify({ revision, state });
+  const snapshot = JSON.stringify({ accountId, revision, state });
   try {
     const response = await fetch('/api/workspace', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: snapshot });
     const result = await response.json();
@@ -60,12 +60,15 @@ async function flush() {
 }
 function showReauth() {
   modal('Sign in again', '<p class="dialog-copy">Your session expired. Sign in to save your pending changes.</p>' +
-    field('Workspace password', 'reauthPassword', '', 'password', 'required autocomplete="current-password"'), { label: 'Sign in' }, () => {});
+    field('Email', 'reauthEmail', '', 'email', 'required autocomplete="username"') +
+    field('Password', 'reauthPassword', '', 'password', 'required autocomplete="current-password"'), { label: 'Sign in' }, () => {});
   $('modalForm').onsubmit = async e => {
     e.preventDefault();
     try {
-      const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('reauthPassword').value }) });
+      const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', email: $('reauthEmail').value, password: $('reauthPassword').value }) });
       if (!r.ok) throw new Error('Could not sign in. Try again.');
+      const result = await r.json();
+      if (result.accountId !== accountId) throw new Error('Sign in with the account that owns these changes.');
       sessionExpired = false; dialog.close(); flush();
     } catch (error) { $('formError').textContent = error.message; $('formError').hidden = false; }
   };
@@ -395,9 +398,9 @@ function settings() {
     field('Long break', 'longMinutes', s.long, 'number', 'min="1" max="180" required') +
     field('Daily goal (minutes)', 'goalMinutes', s.goal, 'number', 'min="1" max="1440" required') + '</div>' +
     '<label class="check"><input type="checkbox" name="sound" ' + (s.sound ? 'checked' : '') + '> Play a sound when the timer ends</label>' +
-    '<div class="dialog-tools"><h3>Workspace data</h3><p class="dialog-copy">Your workspace is saved in SQLite. Export a backup for your records.</p>' +
+    '<div class="dialog-tools"><h3>Workspace data</h3><p class="dialog-copy">Your account workspace is saved in SQLite. Export a backup for your records.</p>' +
     '<div class="inline-actions" style="margin-top:12px"><button type="button" class="btn btn-secondary" id="exportBtn">Export backup</button>' +
-    '<button type="button" class="btn btn-secondary" id="importBtn">Import backup</button><button type="button" class="btn btn-secondary" id="logoutBtn">Sign out</button>' +
+    '<button type="button" class="btn btn-secondary" id="importBtn">Import backup</button><button type="button" class="btn btn-secondary" id="claimBtn">Import shared workspace</button><button type="button" class="btn btn-secondary" id="logoutBtn">Sign out</button>' +
     (legacy ? '<button type="button" class="btn btn-secondary" id="legacyBtn">Import old browser data</button>' : '') +
     '<input id="backupFile" type="file" accept=".json,application/json" hidden></div></div>';
   modal('Workspace settings', content, { label: 'Save settings' }, form => {
@@ -409,13 +412,28 @@ function settings() {
     notify('Settings saved.');
   });
   $('exportBtn').onclick = exportBackup;
+  $('claimBtn').onclick = () => {
+    if (pending || saving || conflict || revision !== 0) { notify('Import requires an unused account workspace.'); return; }
+    modal('Import shared workspace', '<p class="dialog-copy">Enter the previous shared workspace password to copy its data into this account.</p>' +
+      field('Previous workspace password', 'legacyPassword', '', 'password', 'required autocomplete="current-password"'), { label: 'Import workspace' }, () => {});
+    $('modalForm').onsubmit = async e => {
+      e.preventDefault();
+      try {
+        const r = await fetch('/api/workspace', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId, action: 'claim-legacy', password: $('legacyPassword').value }) });
+        const result = await r.json();
+        if (!r.ok) throw new Error(result.error);
+        state = importBackup(result.state); state.items ||= []; revision = result.revision;
+        dialog.close(); render(); notify('Shared workspace imported.');
+      } catch (error) { $('formError').textContent = error.message; $('formError').hidden = false; }
+    };
+  };
   if (legacy) $('legacyBtn').onclick = () => confirm('Import browser data?', 'This replaces the current database workspace. Export a backup first if you need to keep it.', 'Import data', () => {
     state = legacy; state.items ||= []; completeTimer(state, Date.now()); notify('Browser data imported.');
   }, true);
   $('logoutBtn').onclick = async () => {
     if (pending || saving || conflict) { notify('Resolve pending saves before signing out.'); return; }
     await fetch('/api/session', { method: 'DELETE' });
-    dialog.close(); loaded = false; state = freshState(); loginScreen();
+    dialog.close(); loaded = false; accountId = null; state = freshState(); loginScreen();
   };
   $('importBtn').onclick = () => $('backupFile').click();
   $('backupFile').onchange = async e => {
@@ -533,18 +551,34 @@ document.addEventListener('visibilitychange', () => { if (loaded && !document.hi
 window.addEventListener('beforeunload', e => {
   if (pending || saving) { e.preventDefault(); e.returnValue = ''; }
 });
-function loginScreen(message = '') {
+function loginScreen(message = '', signup = false) {
   $('app').innerHTML = '<main class="login-wrap"><div class="card login-card"><div class="brand-icon">' + icon('timer', 26) + '</div>' +
-    '<h1>Focuswell</h1><p class="subtitle">Sign in to your study workspace.</p><form id="loginForm">' +
-    field('Workspace password', 'password', '', 'password', 'autocomplete="current-password" required') +
-    '<p class="error" id="loginError">' + esc(message) + '</p><button class="btn btn-primary" type="submit">Sign in</button></form></div></main>';
+    '<h1>' + (signup ? 'Create account' : 'Welcome back') + '</h1><p class="subtitle">' +
+    (signup ? 'Create your private Focuswell workspace.' : 'Sign in to your Focuswell workspace.') + '</p><form id="loginForm">' +
+    field('Email address', 'email', '', 'email', 'autocomplete="username" maxlength="254" required') +
+    '<div class="password-field">' + field('Password', 'password', '', 'password', 'autocomplete="' + (signup ? 'new-password' : 'current-password') + '" minlength="12" maxlength="128" required') +
+    '<button type="button" id="showPassword" class="password-toggle" aria-label="Show password">Show</button></div>' +
+    (signup ? '<p class="small password-hint">Use at least 12 characters.</p>' : '') +
+    '<p class="error" id="loginError">' + esc(message) + '</p><button class="btn btn-primary" type="submit">' + (signup ? 'Create account' : 'Sign in') + '</button></form>' +
+    '<button class="auth-switch" id="authSwitch">' + (signup ? 'Already have an account? Sign in' : 'New to Focuswell? Create an account') + '</button></div></main>';
+  $('authSwitch').onclick = () => loginScreen('', !signup);
+  $('showPassword').onclick = () => {
+    const visible = $('password').type === 'password';
+    $('password').type = visible ? 'text' : 'password';
+    $('showPassword').textContent = visible ? 'Hide' : 'Show';
+    $('showPassword').setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+  };
   $('loginForm').onsubmit = async e => {
     e.preventDefault();
+    const submit = e.target.querySelector('[type=submit]');
+    submit.disabled = true;
     try {
-      const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('password').value }) });
-      if (!r.ok) throw new Error('Could not sign in. Check your password and try again.');
+      const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: signup ? 'signup' : 'login', email: $('email').value, password: $('password').value }) });
+      const result = await r.json();
+      if (!r.ok) throw new Error(result.error || 'Could not sign in.');
       await boot();
-    } catch (error) { $('loginError').textContent = error.message; }
+    } catch (error) { if ($('loginError')) $('loginError').textContent = error.message; }
+    finally { submit.disabled = false; }
   };
 }
 async function boot() {
@@ -554,7 +588,7 @@ async function boot() {
     if (!response.ok) throw new Error('Workspace unavailable. Check server configuration.');
     const result = await response.json();
     state = importBackup(result.state); state.items ||= [];
-    revision = result.revision; loaded = true; storageOK = true;
+    revision = result.revision; accountId = result.accountId; loaded = true; storageOK = true;
     if (settle()) persist();
     render();
   } catch (error) {

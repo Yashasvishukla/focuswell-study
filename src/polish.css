@@ -151,3 +151,12 @@ h1 { font-weight: 720; letter-spacing: -2.7px; }
 @media (prefers-reduced-motion: reduce) {
   .study-item:hover { transform: none; }
 }
+.login-card { padding: 30px; }
+.login-card h1 { letter-spacing: -1.8px; }
+.login-card .field input { background: #f8faff; }
+.login-card .auth-switch { width: 100%; margin-top: 18px; padding: 9px 0; color: var(--blue-dark); font-size: 14px; font-weight: 600; }
+.auth-switch:hover, .password-toggle:hover { text-decoration: underline; }
+.password-field { position: relative; }
+.password-field input { padding-right: 65px; }
+.password-toggle { position: absolute; right: 12px; bottom: 12px; color: var(--blue-dark); font-size: 13px; font-weight: 650; }
+.password-hint { margin-top: 6px; }
