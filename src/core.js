@@ -5,7 +5,16 @@ export function newTimer(mode, settings) {
   return { mode, remaining: settings[mode] * 60000, end: null, segments: [] };
 }
 export function freshState() {
-  return { version: 2, settings: { ...DEFAULTS }, timer: newTimer('focus', DEFAULTS), entries: [], items: [], subject: '', notes: '', cycle: 0 };
+  return { version: 2, settings: { ...DEFAULTS }, timer: newTimer('focus', DEFAULTS), entries: [], items: [], activity: [], subject: '', notes: '', cycle: 0 };
+}
+export function logBoardActivity(state, item, action, from = '', to = '', now = Date.now()) {
+  state.activity ||= [];
+  state.activity.unshift({
+    id: globalThis.crypto.randomUUID(), itemId: item.id, title: item.title,
+    kind: item.parentId ? 'subtask' : 'item', action, from, to,
+    time: now, day: keyFor(new Date(now))
+  });
+  if (state.activity.length > 10000) state.activity.length = 10000;
 }
 export function keyFor(date) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
@@ -97,6 +106,11 @@ export function validState(s) {
       (i.parentId === null || (typeof i.parentId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(i.parentId))) &&
       typeof i.title === 'string' && i.title.length <= 120 && typeof i.notes === 'string' &&
       ['New', 'In progress', 'Done'].includes(i.status)))) &&
+    (s.activity === undefined || (Array.isArray(s.activity) && s.activity.length <= 10000 && s.activity.every(a =>
+      a && typeof a.id === 'string' && typeof a.itemId === 'string' && typeof a.title === 'string' &&
+      ['item', 'subtask'].includes(a.kind) && ['created', 'updated', 'moved', 'deleted'].includes(a.action) &&
+      typeof a.from === 'string' && typeof a.to === 'string' && number(a.time) &&
+      typeof a.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.day)))) &&
     Number.isInteger(s.cycle) && s.cycle >= 0 && s.cycle < 4 && s.timer &&
     MODES.includes(s.timer.mode) && number(s.timer.remaining) && s.timer.remaining <= s.settings[s.timer.mode] * 60000 &&
     (s.timer.end === null || (number(s.timer.end) && s.timer.end >= s.timer.remaining)) && segments(s.timer.segments) &&

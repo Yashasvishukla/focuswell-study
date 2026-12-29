@@ -1,4 +1,4 @@
-import { STORAGE_KEY, MODES, freshState, newTimer, keyFor, dateFor, segmentTime, remaining, activeSegments, startTimer, pauseTimer, finishTimer, completeTimer, portions, dailyTotals, importBackup } from './core.js';
+import { STORAGE_KEY, MODES, freshState, newTimer, keyFor, dateFor, segmentTime, remaining, activeSegments, startTimer, pauseTimer, finishTimer, completeTimer, portions, dailyTotals, importBackup, logBoardActivity } from './core.js';
 
 const icons = {
   timer: '<circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4v4m0 4 3 2m3-9 2 2"/>',
@@ -187,7 +187,19 @@ function journalPage() {
     '<div class="field search-field"><label for="search">Search sessions</label><input id="search" type="search" placeholder="Search labels or notes…" value="' + esc(query) + '"></div><div class="card" id="journalList"></div>';
 }
 const stages = ['New', 'In progress', 'Done'];
+let boardView = 'board', progressDay = keyFor(new Date()), progressEnd = progressDay;
+function moveItem(item, status) {
+  if (item.status === status) return;
+  logBoardActivity(state, item, 'moved', item.status, status);
+  item.status = status;
+}
+function boardTabs() {
+  return '<div class="board-tabs" aria-label="Study board view">' +
+    ['board', 'progress'].map(v => '<button data-action="board-view" data-view="' + v + '" aria-pressed="' + (boardView === v) + '">' +
+      (v === 'board' ? 'Board' : 'Progress') + '</button>').join('') + '</div>';
+}
 function itemsPage() {
+  if (boardView === 'progress') return progressPage();
   const parents = state.items.filter(i => !i.parentId);
   const card = item => {
     const children = state.items.filter(i => i.parentId === item.id);
@@ -210,6 +222,7 @@ function itemsPage() {
   const emptyCopy = ['Capture your next study topic', 'Move a card here when you start', 'Completed topics will appear here'];
   const illustration = '<svg class="empty-art" viewBox="0 0 112 82" aria-hidden="true"><rect x="25" y="10" width="64" height="49" rx="9" transform="rotate(-9 25 10)" fill="var(--chip)" stroke="var(--accent)" stroke-opacity=".25"/><rect x="28" y="19" width="65" height="48" rx="9" fill="white" stroke="var(--accent)" stroke-opacity=".35"/><rect x="37" y="28" width="13" height="13" rx="4" fill="var(--chip)"/><path d="M55 32h25M55 38h17M38 49h41M38 55h28" stroke="var(--accent)" stroke-opacity=".42" stroke-width="3" stroke-linecap="round"/><circle cx="88" cy="61" r="10" fill="var(--accent)"/><path d="M84 61h8m-4-4v8" stroke="white" stroke-width="1.6" stroke-linecap="round"/></svg>';
   return heading('Study workspace', 'Study board', 'Move study items through your workflow.', button('Add item', 'item-add', 'btn-primary', 'plus')) +
+    boardTabs() +
     '<div class="board-overview"><div class="overview-icon">' + icon('board', 21) + '</div><div class="overview-copy"><strong>Board overview</strong><span>' + parents.length + ' study ' + (parents.length === 1 ? 'item' : 'items') + ' in your workspace</span></div>' +
     '<div class="overview-progress"><div><span>Completion</span><strong>' + percent + '%</strong></div><div class="track"><span style="width:' + percent + '%"></span></div></div></div>' +
     '<div class="board-summary"><div><strong>' + icon('board', 17) + ' Board view</strong></div><span>Drag cards to update status</span></div>' +
@@ -220,6 +233,41 @@ function itemsPage() {
         (group.length ? group.map(card).join('') : '<div class="planner-empty">' + illustration + '<strong>Nothing here yet</strong><span>' + emptyCopy[index] + '</span></div>') +
         '<button class="column-add-row" data-action="column-add" data-stage-name="' + stage + '">' + icon('plus', 16) + ' Add item</button></section>';
     }).join('') + '</div>';
+}
+function progressPage() {
+  const parents = state.items.filter(i => !i.parentId), subtasks = state.items.filter(i => i.parentId);
+  const completed = parents.filter(i => i.status === 'Done').length;
+  const subDone = subtasks.filter(i => i.status === 'Done').length;
+  const percent = parents.length ? Math.round(completed / parents.length * 100) : 0;
+  const activity = state.activity || [];
+  const dayActivity = activity.filter(a => a.day === progressDay);
+  const completedToday = dayActivity.filter(a => a.to === 'Done' && (a.action === 'moved' || a.action === 'created')).length;
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = dateFor(progressEnd); d.setDate(d.getDate() - (6 - i));
+    const key = keyFor(d), events = activity.filter(a => a.day === key);
+    return { key, count: events.length, done: events.filter(a => a.to === 'Done' && (a.action === 'moved' || a.action === 'created')).length };
+  });
+  const max = Math.max(1, ...week.map(d => d.count));
+  const today = keyFor(new Date());
+  const stat = (label, value, detail) => '<div class="card progress-metric"><span>' + label + '</span><strong>' + value + '</strong><small>' + detail + '</small></div>';
+  const activityText = a => a.action === 'moved' ? 'Moved from ' + a.from + ' to ' + a.to :
+    a.action === 'created' ? 'Created · ' + a.to : a.action === 'deleted' ? 'Deleted' : 'Updated';
+  return heading('Study workspace', 'Study board', 'Review your daily activity and overall progress.', button('Add item', 'item-add', 'btn-primary', 'plus')) +
+    boardTabs() +
+    '<div class="progress-metrics">' + stat('Overall completion', percent + '%', completed + ' of ' + parents.length + ' study items') +
+    stat('In progress', parents.filter(i => i.status === 'In progress').length, 'Study items underway') +
+    stat('Subtasks completed', subDone + ' / ' + subtasks.length, 'Across all study items') +
+    stat('Daily completions', completedToday, progressDay === today ? 'Today' : esc(progressDay)) + '</div>' +
+    '<div class="card progress-panel"><div class="section-heading"><div><h2>Daily activity</h2><p class="small">Board changes over seven days</p></div>' +
+    '<label class="date-picker">Week ending <input type="date" id="progressDate" value="' + esc(progressEnd) + '" max="' + today + '"></label></div>' +
+    '<div class="activity-chart">' + week.map(d => '<button class="chart-day' + (d.key === progressDay ? ' selected' : '') + '" data-action="progress-day" data-day-key="' + d.key + '" aria-label="' + d.key + ', ' + d.count + ' changes, ' + d.done + ' completions">' +
+      '<span class="chart-count">' + d.count + '</span><span class="chart-track"><span style="height:' + Math.max(d.count ? 5 : 0, d.count / max * 100) + '%"><i style="height:' + (d.count ? d.done / d.count * 100 : 0) + '%"></i></span></span>' +
+      '<span>' + esc(dateText(dateFor(d.key), { weekday: 'short' })) + '</span></button>').join('') + '</div>' +
+    '<div class="chart-legend"><span><i></i> Board changes</span><span><i></i> Completions</span></div></div>' +
+    '<div class="section"><div class="section-heading"><h2>Activity log</h2><span class="small">' + esc(dateText(dateFor(progressDay))) + '</span></div>' +
+    '<div class="card">' + (dayActivity.length ? dayActivity.map(a => '<div class="list-row"><div class="row-body"><div class="row-title">' + esc(a.title) + '</div><div class="small">' + esc(activityText(a)) + ' · ' + esc(a.kind === 'subtask' ? 'Subtask' : 'Study item') + '</div></div><span class="small">' +
+      esc(new Date(a.time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + '</span></div>').join('') :
+      '<div class="empty">No recorded board changes for this day. Activity is recorded from this update onward.</div>') + '</div></div>';
 }
 function editItem(id, parentId, initialStatus = 'New') {
   const item = state.items.find(i => i.id === id);
@@ -232,14 +280,21 @@ function editItem(id, parentId, initialStatus = 'New') {
     if (!title) throw new Error('Enter an item name.');
     const updated = { id: item?.id || crypto.randomUUID(), parentId: item?.parentId || parentId || null,
       title, status: String(form.get('itemStatus')), notes: String(form.get('itemNotes')) };
-    if (item) state.items = state.items.map(i => i.id === id ? updated : i);
-    else state.items.push(updated);
+    if (item) {
+      moveItem(item, updated.status);
+      if (item.title !== updated.title || item.notes !== updated.notes) logBoardActivity(state, updated, 'updated');
+      state.items = state.items.map(i => i.id === id ? updated : i);
+    } else {
+      state.items.push(updated);
+      logBoardActivity(state, updated, 'created', '', updated.status);
+    }
   });
   if (item) {
     const del = document.createElement('button');
     del.type = 'button'; del.className = 'btn btn-danger'; del.textContent = 'Delete item';
     dialog.querySelector('.actions').prepend(del);
     del.onclick = () => confirm('Delete study item?', 'This also removes its subtasks.', 'Delete item', () => {
+      state.items.filter(i => i.id === id || i.parentId === id).forEach(i => logBoardActivity(state, i, 'deleted'));
       state.items = state.items.filter(i => i.id !== id && i.parentId !== id);
     }, true);
   }
@@ -471,7 +526,11 @@ document.addEventListener('click', e => {
   if (target.dataset.day) { selected = target.dataset.day; renderCalendar(); return; }
   const action = target.dataset.action;
   if (!action) return;
-  if (action === 'save-status') {
+  if (action === 'board-view') {
+    if (['board', 'progress'].includes(target.dataset.view)) { boardView = target.dataset.view; render(); }
+  } else if (action === 'progress-day') {
+    progressDay = target.dataset.dayKey; render();
+  } else if (action === 'save-status') {
     if (sessionExpired) showReauth();
     else if (conflict) showConflict();
     else if (pending) flush();
@@ -480,12 +539,12 @@ document.addEventListener('click', e => {
   else if (action === 'item-edit') editItem(target.dataset.id);
   else if (action === 'sub-toggle') {
     const item = state.items.find(i => i.id === target.dataset.id);
-    if (item) { item.status = item.status === 'Done' ? 'New' : 'Done'; persist(); render(); }
+    if (item) { moveItem(item, item.status === 'Done' ? 'New' : 'Done'); persist(); render(); }
   } else if (action === 'item-focus') {
     const item = state.items.find(i => i.id === target.dataset.id);
     if (!item) return;
     const start = () => {
-      item.status = 'In progress'; state.subject = item.title;
+      moveItem(item, 'In progress'); state.subject = item.title;
       state.timer = newTimer('focus', state.settings);
       startTimer(state.timer, Date.now()); page = 'focus'; persist(); render();
     };
@@ -520,9 +579,16 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); $('toggle').click();
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'progressDate') {
+    const value = e.target.value;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value) && keyFor(dateFor(value)) === value && value <= keyFor(new Date())) {
+      progressDay = value; progressEnd = value; render();
+    }
+    return;
+  }
   if (!e.target.dataset.status) return;
   const item = state.items.find(i => i.id === e.target.dataset.status);
-  if (item && stages.includes(e.target.value)) { item.status = e.target.value; persist(); render(); }
+  if (item && stages.includes(e.target.value)) { moveItem(item, e.target.value); persist(); render(); }
 });
 let draggedCard = null;
 document.addEventListener('dragstart', e => {
@@ -551,7 +617,7 @@ document.addEventListener('drop', e => {
   const stage = column.dataset.stage;
   clearDrag();
   if (item && stages.includes(stage) && item.status !== stage) {
-    item.status = stage; persist(); render(); notify('Moved to ' + stage + '.');
+    moveItem(item, stage); persist(); render(); notify('Moved to ' + stage + '.');
   }
 });
 document.addEventListener('dragend', clearDrag);
