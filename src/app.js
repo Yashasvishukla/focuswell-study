@@ -175,29 +175,35 @@ function itemsPage() {
   const card = item => {
     const children = state.items.filter(i => i.parentId === item.id);
     const done = children.filter(i => i.status === 'Done').length;
-    return '<article class="card study-item"><div class="card-heading"><h3>' + esc(item.title) + '</h3></div>' +
+    return '<article class="card study-item" draggable="true" data-card-id="' + item.id + '">' +
+      '<div class="card-meta"><span class="issue-key">FW-' + item.id.slice(0, 4).toUpperCase() + '</span><span class="drag-grip" aria-hidden="true">⠿</span></div>' +
+      '<div class="card-heading"><h3>' + esc(item.title) + '</h3></div>' +
       (item.notes ? '<p class="small">' + esc(item.notes) + '</p>' : '') +
-      '<div class="item-controls"><label class="sr-only" for="status-' + item.id + '">Status</label><select id="status-' + item.id + '" data-status="' + item.id + '">' +
-      stages.map(s => '<option ' + (item.status === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></div>' +
       (children.length ? '<div class="small item-progress">' + done + ' of ' + children.length + ' subtasks done</div><div class="track"><span style="width:' + (done / children.length * 100) + '%"></span></div>' : '') +
       children.map(c => '<div class="subtask"><button class="sub-toggle" data-action="sub-toggle" data-id="' + c.id + '" aria-label="Toggle ' + esc(c.title) + '">' + (c.status === 'Done' ? icon('check', 16) : '○') + '</button><span>' + esc(c.title) + '</span>' +
         button('Edit', 'item-edit', 'btn-quiet', '', 'data-id="' + c.id + '"') + '</div>').join('') +
-      '<div class="inline-actions item-actions">' + button('Focus', 'item-focus', 'btn-primary', 'play', 'data-id="' + item.id + '"') +
-      button('Subtask', 'item-add', 'btn-secondary', 'plus', 'data-id="' + item.id + '"') +
-      button('Edit', 'item-edit', 'btn-quiet', '', 'data-id="' + item.id + '"') + '</div></article>';
+      '<div class="card-footer"><div class="item-controls"><label class="sr-only" for="status-' + item.id + '">Move to status</label><select id="status-' + item.id + '" data-status="' + item.id + '">' +
+      stages.map(s => '<option ' + (item.status === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></div>' +
+      '<div class="inline-actions item-actions">' + button('Focus', 'item-focus', 'btn-quiet', 'play', 'data-id="' + item.id + '"') +
+      button('Subtask', 'item-add', 'btn-quiet', 'plus', 'data-id="' + item.id + '"') +
+      button('Edit', 'item-edit', 'btn-quiet', '', 'data-id="' + item.id + '"') + '</div></div></article>';
   };
-  return heading('Study workspace', 'Study planner', 'Organize what you are studying and track your progress.', button('Add item', 'item-add', 'btn-primary', 'plus')) +
-    '<div class="planner">' + stages.map(stage => {
+  const completed = parents.filter(i => i.status === 'Done').length;
+  return heading('Study workspace', 'Study board', 'Move study items through your workflow.', button('Add item', 'item-add', 'btn-primary', 'plus')) +
+    '<div class="board-summary"><div><strong>Board view</strong><span class="board-divider"></span><span>' + parents.length + ' items</span></div><span>' + completed + ' completed</span></div>' +
+    '<div class="planner">' + stages.map((stage, index) => {
       const group = parents.filter(i => i.status === stage);
-      return '<section class="planner-column"><div class="section-heading"><h2>' + stage + '</h2><span class="badge">' + group.length + '</span></div>' +
-        (group.length ? group.map(card).join('') : '<div class="planner-empty">No items yet</div>') + '</section>';
+      return '<section class="planner-column stage-' + index + '" data-stage="' + stage + '"><div class="section-heading"><div class="stage-heading"><i class="stage-dot"></i><h2>' + stage + '</h2><span class="stage-count">' + group.length + '</span></div>' +
+        '<button class="column-add" data-action="column-add" data-stage-name="' + stage + '" aria-label="Add item to ' + stage + '">' + icon('plus', 18) + '</button></div>' +
+        (group.length ? group.map(card).join('') : '<div class="planner-empty">Drop an item here</div>') +
+        '<button class="column-add-row" data-action="column-add" data-stage-name="' + stage + '">' + icon('plus', 16) + ' Add item</button></section>';
     }).join('') + '</div>';
 }
-function editItem(id, parentId) {
+function editItem(id, parentId, initialStatus = 'New') {
   const item = state.items.find(i => i.id === id);
   const content = field(parentId || item?.parentId ? 'Subtask name' : 'Study item name', 'itemTitle', item?.title || '', 'text', 'maxlength="120" required') +
     '<div class="field"><label for="itemStatus">Status</label><select id="itemStatus" name="itemStatus">' +
-    stages.map(s => '<option ' + ((item?.status || 'New') === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></div>' +
+    stages.map(s => '<option ' + ((item?.status || initialStatus) === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></div>' +
     noteField('itemNotes', item?.notes || '', 'Optional details');
   modal(item ? 'Edit study item' : parentId ? 'Add subtask' : 'Add study item', content, { label: 'Save item' }, form => {
     const title = String(form.get('itemTitle')).trim();
@@ -430,7 +436,8 @@ document.addEventListener('click', e => {
     if (sessionExpired) showReauth();
     else if (conflict) showConflict();
     else if (pending) flush();
-  } else if (action === 'item-add') editItem(null, target.dataset.id);
+  } else if (action === 'column-add') editItem(null, null, target.dataset.stageName);
+  else if (action === 'item-add') editItem(null, target.dataset.id);
   else if (action === 'item-edit') editItem(target.dataset.id);
   else if (action === 'sub-toggle') {
     const item = state.items.find(i => i.id === target.dataset.id);
@@ -478,6 +485,37 @@ document.addEventListener('change', e => {
   const item = state.items.find(i => i.id === e.target.dataset.status);
   if (item && stages.includes(e.target.value)) { item.status = e.target.value; persist(); render(); }
 });
+let draggedCard = null;
+document.addEventListener('dragstart', e => {
+  const card = e.target.closest('[data-card-id]');
+  if (!card) return;
+  draggedCard = card.dataset.cardId;
+  e.dataTransfer.setData('text/plain', draggedCard);
+  e.dataTransfer.effectAllowed = 'move';
+  card.classList.add('dragging');
+});
+document.addEventListener('dragover', e => {
+  const column = e.target.closest('.planner-column');
+  if (!column || !draggedCard) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  document.querySelectorAll('.planner-column').forEach(c => c.classList.toggle('drop-target', c === column));
+});
+function clearDrag() {
+  draggedCard = null;
+  document.querySelectorAll('.drop-target,.dragging').forEach(el => el.classList.remove('drop-target', 'dragging'));
+}
+document.addEventListener('drop', e => {
+  const column = e.target.closest('.planner-column');
+  if (!column || !draggedCard) { clearDrag(); return; }
+  e.preventDefault();
+  const item = state.items.find(i => i.id === draggedCard && !i.parentId);
+  const stage = column.dataset.stage;
+  clearDrag();
+  if (item && stages.includes(stage) && item.status !== stage) {
+    item.status = stage; persist(); render(); notify('Moved to ' + stage + '.');
+  }
+});
+document.addEventListener('dragend', clearDrag);
 document.addEventListener('visibilitychange', () => { if (loaded && !document.hidden) { if (settle()) render(); else updateLive(); } });
 window.addEventListener('beforeunload', e => {
   if (pending || saving) { e.preventDefault(); e.returnValue = ''; }
