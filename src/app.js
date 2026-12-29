@@ -560,7 +560,9 @@ function loginScreen(message = '', signup = false) {
     '<button type="button" id="showPassword" class="password-toggle" aria-label="Show password">Show</button></div>' +
     (signup ? '<p class="small password-hint">Use at least 12 characters.</p>' : '') +
     '<p class="error" id="loginError">' + esc(message) + '</p><button class="btn btn-primary" type="submit">' + (signup ? 'Create account' : 'Sign in') + '</button></form>' +
-    '<button class="auth-switch" id="authSwitch">' + (signup ? 'Already have an account? Sign in' : 'New to Focuswell? Create an account') + '</button></div></main>';
+    '<button class="auth-switch" id="authSwitch">' + (signup ? 'Already have an account? Sign in' : 'New to Focuswell? Create an account') + '</button>' +
+    (message ? '<button class="auth-switch" id="retryConnection">Retry connection</button>' : '') + '</div></main>';
+  if ($('retryConnection')) $('retryConnection').onclick = boot;
   $('authSwitch').onclick = () => loginScreen('', !signup);
   $('showPassword').onclick = () => {
     const visible = $('password').type === 'password';
@@ -585,14 +587,17 @@ async function boot() {
   try {
     const response = await fetch('/api/workspace', { cache: 'no-store' });
     if (response.status === 401) { loginScreen(); return; }
-    if (!response.ok) throw new Error('Workspace unavailable. Check server configuration.');
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.error || 'Workspace unavailable. Check server configuration.');
+    }
     const result = await response.json();
     state = importBackup(result.state); state.items ||= [];
     revision = result.revision; accountId = result.accountId; loaded = true; storageOK = true;
     if (settle()) persist();
     render();
   } catch (error) {
-    loginScreen(error.message + ' Please try again.');
+    loginScreen(error.message);
   }
 }
 boot();

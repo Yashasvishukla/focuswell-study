@@ -61,9 +61,21 @@ export async function handle(req, res, route) {
   try {
     const hosted = !!process.env.VERCEL;
     const secret = process.env.SESSION_SECRET || (hosted ? '' : 'local-development-session-secret');
-    if (secret.length < 32) throw new Error('Session secret is not configured');
+    const missing = [];
+    if (secret.length < 32) missing.push('SESSION_SECRET (at least 32 characters)');
+    if (hosted && !process.env.TURSO_DATABASE_URL) missing.push('TURSO_DATABASE_URL');
+    if (hosted && !process.env.TURSO_AUTH_TOKEN) missing.push('TURSO_AUTH_TOKEN');
+    if (missing.length) return send(res, 503, {
+      code: 'CONFIGURATION_REQUIRED',
+      error: 'Deployment setup is incomplete. Configure ' + missing.join(', ') + ' in Vercel and redeploy.'
+    });
     if (req.method !== 'GET' && (!req.headers.origin || new URL(req.headers.origin).host !== req.headers.host)) return send(res, 403, { error: 'Invalid origin' });
-    await initialize();
+    try {
+      await initialize();
+    } catch (error) {
+      console.error('Focuswell database initialization failed:', error.message);
+      return send(res, 503, { code: 'DATABASE_UNAVAILABLE', error: 'The database connection is unavailable. Check the Turso URL, token and database write access in Vercel.' });
+    }
     if (route === 'session') {
       if (req.method === 'DELETE') {
         cookie(res, '', hosted, 0);
