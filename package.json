@@ -1,0 +1,14 @@
+{
+  "name": "focuswell",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A private, local-first Pomodoro study workspace",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/serve.mjs --dist",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,366 @@
+import { STORAGE_KEY, MODES, freshState, newTimer, keyFor, dateFor, segmentTime, remaining, activeSegments, startTimer, pauseTimer, finishTimer, completeTimer, portions, dailyTotals, importBackup } from './core.js';
+
+const icons = {
+  timer: '<circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4v4m0 4 3 2m3-9 2 2"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 4h3m4 0h3m-10 4h3"/>',
+  book: '<path d="M12 6c-3-3-7-3-10-2v14c4-1 7 0 10 3 3-3 6-4 10-3V4c-3-1-7-1-10 2Zm0 0v15"/>',
+  settings: '<path d="m9 3-1 3-3 1-2 4 2 2v4l4 2 3-1 3 1 4-2v-4l2-2-2-4-3-1-1-3Z"/><circle cx="12" cy="11" r="3"/>',
+  play: '<path d="m8 5 11 7-11 7Z"/>', pause: '<path d="M8 5v14m8-14v14"/>',
+  reset: '<path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/>', check: '<path d="m5 12 4 4L19 6"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>', target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
+};
+function icon(name, size = 20) {
+  return '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
+}
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const labels = { focus: 'Focus timer', calendar: 'Calendar', journal: 'Study journal' };
+let state = freshState(), storageOK = true, page = 'focus', toastTimeout;
+try {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw) state = importBackup(JSON.parse(raw));
+} catch { storageOK = false; }
+let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let selected = keyFor(new Date());
+let query = '';
+function notify(message) {
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => { $('toast').hidden = true; }, 3500);
+}
+function persist() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    storageOK = true;
+  } catch {
+    storageOK = false;
+    notify('Storage is unavailable. Export a backup in Settings to keep your work.');
+  }
+}
+function formatTime(ms) {
+  const sec = Math.ceil(Math.max(0, ms) / 1000);
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+}
+function compact(ms) {
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return ms > 0 ? Math.floor(ms / 1000) + 's' : '0m';
+  const hours = Math.floor(minutes / 60), mins = minutes % 60;
+  return hours ? hours + 'h' + (mins ? ' ' + mins + 'm' : '') : mins + 'm';
+}
+function dateText(date, options) { return date.toLocaleDateString(undefined, options || { month: 'short', day: 'numeric', year: 'numeric' }); }
+function button(text, action, style = 'btn-secondary', glyph = '', extra = '') {
+  return '<button type="button" class="btn ' + style + '" data-action="' + action + '" ' + extra + '>' + (glyph ? icon(glyph, 17) : '') + esc(text) + '</button>';
+}
+function field(label, id, value, type = 'text', attrs = '') {
+  return '<div class="field"><label for="' + id + '">' + esc(label) + '</label><input id="' + id + '" name="' + id + '" type="' + type + '" value="' + esc(value) + '" ' + attrs + '></div>';
+}
+function noteField(id, value, placeholder = '') {
+  return '<div class="field"><label for="' + id + '">Notes</label><textarea id="' + id + '" name="' + id + '" maxlength="12000" placeholder="' + esc(placeholder) + '">' + esc(value) + '</textarea></div>';
+}
+function beep() {
+  if (!state.settings.sound) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = ctx.createOscillator(), gain = ctx.createGain();
+    oscillator.frequency.value = 660;
+    gain.gain.setValueAtTime(0.07, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+    oscillator.connect(gain); gain.connect(ctx.destination);
+    oscillator.start(); oscillator.stop(ctx.currentTime + 0.5);
+    oscillator.onended = () => ctx.close();
+  } catch { /* Audio may be blocked until a user gesture. */ }
+}
+function settle() {
+  if (!completeTimer(state, Date.now())) return false;
+  persist(); beep();
+  notify(state.timer.mode === 'focus' ? 'Break complete. Ready to focus.' : 'Focus session saved. Your break is ready.');
+  return true;
+}
+function sidebar() {
+  const navIcons = { focus: 'timer', calendar: 'calendar', journal: 'book' };
+  return '<aside class="sidebar"><div class="brand"><div class="brand-icon">' + icon('timer', 26) + '</div><div><div class="brand-name">Focuswell</div><div class="brand-caption">Study workspace</div></div></div>' +
+    '<div><div class="nav-label">Workspace</div><nav class="nav" aria-label="Main navigation">' +
+    Object.keys(labels).map(p => '<button class="nav-button" data-page="' + p + '" ' + (page === p ? 'aria-current="page"' : '') + '>' + icon(navIcons[p]) + '<span>' + labels[p] + '</span></button>').join('') +
+    '</nav></div><div class="side-bottom"><div class="goal-card"><div class="overline">Daily goal</div><div class="goal-value" id="sideGoal"></div><div class="track"><span id="sideTrack"></span></div><div class="small" id="sideCaption"></div></div>' +
+    '<button class="settings-button" data-action="settings" aria-label="Settings">' + icon('settings') + '<span>Settings</span></button></div></aside>';
+}
+function heading(kicker, title, subtitle, action = '') {
+  return '<div class="page-heading"><div><div class="overline">' + esc(kicker) + '</div><h1>' + esc(title) + '</h1><p class="subtitle">' + esc(subtitle) + '</p></div>' + action + '</div>';
+}
+function timerCard() {
+  const modes = { focus: 'Focus', short: 'Short break', long: 'Long break' };
+  return '<div class="card timer-card"><div class="segmented" aria-label="Timer mode">' +
+    MODES.map(m => '<button data-mode="' + m + '" aria-pressed="' + (state.timer.mode === m) + '">' + modes[m] + '</button>').join('') +
+    '</div><div class="dial"><svg viewBox="0 0 300 300" aria-hidden="true"><defs><linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#74bbff"/><stop offset="1" stop-color="#285be8"/></linearGradient></defs>' +
+    '<circle cx="150" cy="150" r="137" fill="none" stroke="#d9e4f3" stroke-width="1"/>' +
+    '<circle cx="150" cy="150" r="123" fill="#ffffff" fill-opacity=".64" stroke="#dce6f4" stroke-width="10"/>' +
+    '<circle id="ring" cx="150" cy="150" r="123" fill="none" stroke="url(#ringGradient)" stroke-width="10" stroke-linecap="round" stroke-dasharray="772.83"/></svg>' +
+    '<div class="dial-center"><span class="dial-label" id="modeLabel"></span><span class="time" id="time" role="timer"></span><span class="dial-state" id="timerStatus"></span></div></div>' +
+    '<div class="actions"><button class="btn btn-primary" id="toggle" data-action="toggle"></button>' + button('Reset', 'reset', 'btn-secondary', 'reset') +
+    '<button class="btn btn-secondary" id="finish" data-action="finish">' + icon('check', 17) + 'Save session</button></div>' +
+    '<p class="timer-hint">Press Space to start or pause</p></div>';
+}
+function focusPage() {
+  return heading('Study workspace', 'Focus studio', 'A little focus goes a long way.') +
+    '<div class="dashboard">' + timerCard() + '<div class="right-stack">' +
+    '<div class="card details-card"><div class="card-heading"><h2>Session notes</h2><span class="badge">Auto saved</span></div>' +
+    field('Study label', 'subject', state.subject, 'text', 'maxlength="120" placeholder="e.g. Calculus" autocomplete="off"') +
+    noteField('notes', state.notes, 'Key ideas, questions, or next steps…') + '</div>' +
+    '<div class="card progress-card"><div class="card-heading"><h2>Today’s focus</h2>' + icon('target', 21) + '</div>' +
+    '<div class="stat-line"><span class="stat-value" id="todayTotal"></span><span class="small" id="goalPercent"></span></div>' +
+    '<div class="track"><span id="todayTrack"></span></div><div class="small" id="goalDetail"></div></div></div></div>' +
+    '<div class="section"><div class="section-heading"><h2>Recent sessions</h2>' + button('Open journal', 'journal', 'btn-quiet', 'chevron') + '</div>' +
+    '<div class="card" id="recentList"></div></div>';
+}
+function calendarPage() {
+  return heading('Study history', 'Calendar', 'Explore your focused time, day by day.') +
+    '<div class="card panel"><div class="calendar-head"><h2 id="monthTitle"></h2><div class="inline-actions">' +
+    button('‹', 'prev', 'btn-secondary', '', 'aria-label="Previous month"') + button('Today', 'today') +
+    button('›', 'next', 'btn-secondary', '', 'aria-label="Next month"') + '</div></div><div class="small" id="monthTotal"></div>' +
+    '<div id="calendarGrid" class="calendar-grid"></div></div><div class="section"><div class="section-heading"><h2 id="selectedTitle"></h2></div><div class="card" id="dayList"></div></div>';
+}
+function journalPage() {
+  return heading('Study history', 'Study journal', 'Your saved sessions and notes.', button('Add session', 'add', 'btn-primary', 'plus')) +
+    '<div class="field search-field"><label for="search">Search sessions</label><input id="search" type="search" placeholder="Search labels or notes…" value="' + esc(query) + '"></div><div class="card" id="journalList"></div>';
+}
+function render() {
+  $('app').innerHTML = '<div class="app-shell">' + sidebar() + '<main class="main" id="main" tabindex="-1">' +
+    '<div class="topbar"><div class="breadcrumb">Workspace ' + icon('chevron', 13) + '<strong>' + labels[page] + '</strong></div>' +
+    '<span class="local-pill"><i class="status-dot"></i>' + (storageOK ? 'Local workspace' : 'Storage unavailable') + '</span></div>' +
+    (page === 'focus' ? focusPage() : page === 'calendar' ? calendarPage() : journalPage()) + '</main></div>';
+  if (page === 'focus') {
+    $('subject').addEventListener('input', e => { state.subject = e.target.value; persist(); });
+    $('notes').addEventListener('input', e => { state.notes = e.target.value; persist(); });
+    renderList('recentList', state.entries.slice(0, 4));
+  }
+  if (page === 'journal') {
+    $('search').addEventListener('input', e => { query = e.target.value; renderJournal(); });
+    renderJournal();
+  }
+  if (page === 'calendar') renderCalendar();
+  updateLive();
+}
+function updateLive() {
+  if (!$('sideGoal')) return;
+  const now = Date.now(), today = keyFor(new Date(now));
+  const live = state.timer.mode === 'focus' ? (portions(activeSegments(state.timer, now))[today] || 0) : 0;
+  const total = (dailyTotals(state.entries)[today] || 0) + live;
+  const goal = state.settings.goal * 60000, pct = Math.round(total / goal * 100);
+  $('sideGoal').textContent = compact(total) + ' / ' + compact(goal);
+  $('sideCaption').textContent = pct >= 100 ? 'Daily goal reached' : pct + '% of daily goal';
+  $('sideTrack').style.width = Math.min(100, pct) + '%';
+  if (page !== 'focus') return;
+  const timer = state.timer, rem = remaining(timer, now), running = timer.end !== null;
+  $('time').textContent = formatTime(rem);
+  $('modeLabel').textContent = timer.mode === 'focus' ? 'Focus session' : timer.mode === 'short' ? 'Short break' : 'Long break';
+  $('timerStatus').textContent = running ? 'In progress' : timer.segments.length ? 'Paused' : 'Ready to start';
+  $('ring').setAttribute('stroke-dashoffset', String(772.83 * (1 - rem / (state.settings[timer.mode] * 60000))));
+  $('toggle').innerHTML = icon(running ? 'pause' : 'play', 17) + (running ? 'Pause' : timer.segments.length ? 'Resume' : 'Start timer');
+  $('finish').hidden = timer.mode !== 'focus' || segmentTime(activeSegments(timer, now)) < 1000;
+  $('todayTotal').textContent = compact(total);
+  $('goalPercent').textContent = pct + '% of goal';
+  $('todayTrack').style.width = Math.min(100, pct) + '%';
+  $('goalDetail').textContent = 'Daily goal · ' + compact(goal);
+  document.title = running ? formatTime(rem) + ' · Focuswell' : 'Focuswell — Study workspace';
+}
+function renderList(id, entries, day) {
+  const box = $(id);
+  if (!box) return;
+  box.innerHTML = entries.length ? entries.map(e => {
+    const ms = day ? portions(e.segments)[day] || 0 : e.duration;
+    const note = e.notes ? ' · ' + e.notes.replace(/\s+/g, ' ').slice(0, 100) : '';
+    return '<div class="list-row"><div class="row-body"><div class="row-title">' + esc(e.subject) + '</div><div class="small">' + esc(dateText(dateFor(e.day)) + note) + '</div></div>' +
+      '<div class="row-actions"><span class="duration">' + compact(ms) + '</span>' +
+      button('Edit', 'edit', 'btn-quiet', '', 'data-id="' + esc(e.id) + '"') +
+      button('Delete', 'delete', 'btn-quiet', '', 'data-id="' + esc(e.id) + '"') + '</div></div>';
+  }).join('') : '<div class="empty">No sessions yet. Your saved focus sessions will appear here.</div>';
+}
+function renderJournal() {
+  const q = query.trim().toLowerCase();
+  renderList('journalList', state.entries.filter(e => (e.subject + ' ' + e.notes).toLowerCase().includes(q)));
+}
+function renderCalendar() {
+  const y = month.getFullYear(), m = month.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+  const totals = dailyTotals(state.entries);
+  $('monthTitle').textContent = dateText(first, { month: 'long', year: 'numeric' });
+  let total = 0, html = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => '<div class="weekday">' + d + '</div>').join('');
+  for (let i = 0; i < first.getDay(); i++) html += '<div class="day blank"></div>';
+  for (let d = 1; d <= days; d++) {
+    const key = keyFor(new Date(y, m, d)), ms = totals[key] || 0;
+    total += ms;
+    html += '<button class="day' + (ms ? ' has' : '') + (key === selected ? ' selected' : '') + (key === keyFor(new Date()) ? ' today' : '') +
+      '" data-day="' + key + '" aria-pressed="' + (key === selected) + '" aria-label="' + key + ', ' + compact(ms) + ' focused"><span class="day-num">' + d +
+      '</span><small>' + (ms ? compact(ms) : '—') + '</small></button>';
+  }
+  $('monthTotal').textContent = compact(total) + ' focused this month';
+  $('calendarGrid').innerHTML = html;
+  $('selectedTitle').textContent = dateText(dateFor(selected), { weekday: 'long', month: 'short', day: 'numeric' });
+  renderList('dayList', state.entries.filter(e => portions(e.segments)[selected] > 0), selected);
+}
+const dialog = $('dialog');
+function modal(title, content, actions, onSubmit) {
+  if (dialog.open) dialog.close();
+  dialog.innerHTML = '<form id="modalForm"><h2 id="dialog-title">' + esc(title) + '</h2>' + content +
+    '<div class="error" id="formError" role="alert" hidden></div><div class="actions">' +
+    '<button type="button" class="btn btn-secondary" data-close>Cancel</button>' +
+    '<button type="submit" class="btn ' + (actions.danger ? 'btn-danger' : 'btn-primary') + '">' + esc(actions.label) + '</button></div></form>';
+  dialog.querySelector('[data-close]').onclick = () => dialog.close();
+  $('modalForm').onsubmit = e => {
+    e.preventDefault();
+    try {
+      onSubmit(new FormData(e.target));
+      dialog.close(); persist(); render();
+    } catch (error) {
+      $('formError').textContent = error.message || 'Something went wrong.';
+      $('formError').hidden = false;
+    }
+  };
+  dialog.showModal();
+}
+function confirm(title, copy, label, fn, danger = false) {
+  modal(title, '<p class="dialog-copy">' + esc(copy) + '</p>', { label, danger }, fn);
+}
+function switchMode(mode) {
+  if (state.timer.mode === mode || !MODES.includes(mode)) return;
+  const change = () => {
+    finishTimer(state, Date.now(), true);
+    state.timer = newTimer(mode, state.settings);
+  };
+  if (segmentTime(activeSegments(state.timer, Date.now())) >= 1000) {
+    confirm('Switch timer?', state.timer.mode === 'focus' ? 'Your current focus time will be saved.' : 'Your current break will end.', 'Switch', change);
+  } else { change(); persist(); render(); }
+}
+function resetTimer() {
+  if (segmentTime(activeSegments(state.timer, Date.now())) < 1000) {
+    finishTimer(state, Date.now(), false); persist(); render(); return;
+  }
+  confirm('Reset timer?', state.timer.mode === 'focus' ? 'Your current focus time will be discarded. Save the session first if you want to keep it.' : 'The current break will be reset.', 'Reset timer', () => finishTimer(state, Date.now(), false), true);
+}
+function saveSession() {
+  if (state.timer.mode !== 'focus' || segmentTime(activeSegments(state.timer, Date.now())) < 1000) return;
+  finishTimer(state, Date.now(), true);
+  state.timer = newTimer(state.cycle === 0 ? 'long' : 'short', state.settings);
+  persist(); render(); notify('Focus session saved.');
+}
+function editEntry(id) {
+  const entry = state.entries.find(e => e.id === id);
+  const day = entry?.day || keyFor(new Date());
+  const minutes = entry ? Math.max(1, Math.round(entry.duration / 60000)) : 25;
+  const content = field('Study label', 'entrySubject', entry?.subject || '', 'text', 'maxlength="120" required') +
+    '<div class="field-grid">' + field('Date', 'entryDay', day, 'date', 'required') +
+    field('Minutes focused', 'entryMinutes', minutes, 'number', 'min="1" max="1440" step="1" required') + '</div>' + noteField('entryNotes', entry?.notes || '');
+  modal(entry ? 'Edit session' : 'Add session', content, { label: 'Save session' }, form => {
+    const subject = String(form.get('entrySubject')).trim(), day = String(form.get('entryDay'));
+    const mins = Number(form.get('entryMinutes')), notes = String(form.get('entryNotes'));
+    if (!subject || !/^\d{4}-\d{2}-\d{2}$/.test(day) || keyFor(dateFor(day)) !== day || !Number.isInteger(mins) || mins < 1 || mins > 1440) throw new Error('Enter a valid label, date and duration.');
+    const unchanged = entry && entry.day === day && Math.max(1, Math.round(entry.duration / 60000)) === mins;
+    const start = new Date(day + 'T00:00:00').getTime();
+    const updated = {
+      id: entry?.id || crypto.randomUUID(), subject, notes, day,
+      duration: unchanged ? entry.duration : mins * 60000,
+      segments: unchanged ? entry.segments : [{ start, end: start + mins * 60000 }],
+      manual: unchanged ? entry.manual : true
+    };
+    if (entry) state.entries = state.entries.map(e => e.id === id ? updated : e);
+    else state.entries.unshift(updated);
+    notify('Session saved.');
+  });
+}
+function exportBackup() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'focuswell-' + keyFor(new Date()) + '.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function settings() {
+  const s = state.settings;
+  const content = '<div class="field-grid">' +
+    field('Focus minutes', 'focusMinutes', s.focus, 'number', 'min="1" max="180" required') +
+    field('Short break', 'shortMinutes', s.short, 'number', 'min="1" max="180" required') +
+    field('Long break', 'longMinutes', s.long, 'number', 'min="1" max="180" required') +
+    field('Daily goal (minutes)', 'goalMinutes', s.goal, 'number', 'min="1" max="1440" required') + '</div>' +
+    '<label class="check"><input type="checkbox" name="sound" ' + (s.sound ? 'checked' : '') + '> Play a sound when the timer ends</label>' +
+    '<div class="dialog-tools"><h3>Local data</h3><p class="dialog-copy">Sessions stay in this browser. Export a backup to move them to another device.</p>' +
+    '<div class="inline-actions" style="margin-top:12px"><button type="button" class="btn btn-secondary" id="exportBtn">Export backup</button>' +
+    '<button type="button" class="btn btn-secondary" id="importBtn">Import backup</button><input id="backupFile" type="file" accept=".json,application/json" hidden></div></div>';
+  modal('Workspace settings', content, { label: 'Save settings' }, form => {
+    const next = { focus: Number(form.get('focusMinutes')), short: Number(form.get('shortMinutes')), long: Number(form.get('longMinutes')), goal: Number(form.get('goalMinutes')), sound: form.has('sound') };
+    const changed = MODES.some(m => next[m] !== s[m]);
+    if (changed && (state.timer.end !== null || state.timer.segments.length)) throw new Error('Finish or reset the current timer before changing its duration.');
+    state.settings = next;
+    if (changed) state.timer = newTimer(state.timer.mode, next);
+    notify('Settings saved.');
+  });
+  $('exportBtn').onclick = exportBackup;
+  $('importBtn').onclick = () => $('backupFile').click();
+  $('backupFile').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 25000000) throw new Error('Backup is too large.');
+      const restored = importBackup(JSON.parse(await file.text()));
+      confirm('Restore backup?', 'This will replace the current workspace and timer with the backup.', 'Restore backup', () => {
+        state = restored; completeTimer(state, Date.now()); notify('Backup restored.');
+      }, true);
+    } catch (error) {
+      $('formError').textContent = error.message || 'Invalid backup.';
+      $('formError').hidden = false;
+    }
+  };
+}
+function navigate(next) {
+  if (!Object.hasOwn(labels, next)) return;
+  page = next; render();
+}
+document.addEventListener('click', e => {
+  const target = e.target.closest('button');
+  if (!target || dialog.contains(target)) return;
+  if (target.dataset.page) { navigate(target.dataset.page); return; }
+  if (target.dataset.mode) { switchMode(target.dataset.mode); return; }
+  if (target.dataset.day) { selected = target.dataset.day; renderCalendar(); return; }
+  const action = target.dataset.action;
+  if (!action) return;
+  if (action === 'toggle') {
+    if (settle()) { render(); return; }
+    if (state.timer.end === null) startTimer(state.timer, Date.now());
+    else pauseTimer(state.timer, Date.now());
+    persist(); updateLive();
+  } else if (action === 'reset') resetTimer();
+  else if (action === 'finish') saveSession();
+  else if (action === 'settings') settings();
+  else if (action === 'journal') navigate('journal');
+  else if (action === 'add') editEntry();
+  else if (action === 'edit') editEntry(target.dataset.id);
+  else if (action === 'delete') {
+    const id = target.dataset.id;
+    confirm('Delete session?', 'This removes the session and its notes from this workspace.', 'Delete session', () => {
+      state.entries = state.entries.filter(entry => entry.id !== id); notify('Session deleted.');
+    }, true);
+  } else if (action === 'prev' || action === 'next') {
+    month = new Date(month.getFullYear(), month.getMonth() + (action === 'next' ? 1 : -1), 1);
+    selected = keyFor(month); renderCalendar();
+  } else if (action === 'today') {
+    const d = new Date(); month = new Date(d.getFullYear(), d.getMonth(), 1); selected = keyFor(d); renderCalendar();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.repeat || dialog.open || page !== 'focus' || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(document.activeElement.tagName)) return;
+  e.preventDefault(); $('toggle').click();
+});
+window.addEventListener('storage', e => {
+  if (e.key !== STORAGE_KEY || !e.newValue) return;
+  try {
+    state = importBackup(JSON.parse(e.newValue));
+    if (dialog.open) dialog.close();
+    settle(); render(); notify('Workspace updated from another tab.');
+  } catch { /* Ignore invalid data from other tabs. */ }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (settle()) render(); else updateLive(); } });
+if (settle()) persist();
+render();
+setInterval(() => {
+  if (settle()) render();
+  else updateLive();
+}, 500);
