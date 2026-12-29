@@ -8,6 +8,7 @@ const icons = {
   play: '<path d="m8 5 11 7-11 7Z"/>', pause: '<path d="M8 5v14m8-14v14"/>',
   reset: '<path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/>', check: '<path d="m5 12 4 4L19 6"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>', target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  board: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m6-16v16"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
 };
 function icon(name, size = 20) {
@@ -15,7 +16,7 @@ function icon(name, size = 20) {
 }
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const labels = { focus: 'Focus timer', items: 'Study planner', calendar: 'Calendar', journal: 'Study journal' };
+const labels = { focus: 'Focus timer', items: 'Study board', calendar: 'Calendar', journal: 'Study journal' };
 let state = freshState(), storageOK = true, page = 'focus', toastTimeout;
 let revision = 0, loaded = false, pending = false, saving = false, saveTimer, conflict = null, sessionExpired = false;
 let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -123,7 +124,7 @@ function settle() {
   return true;
 }
 function sidebar() {
-  const navIcons = { focus: 'timer', items: 'target', calendar: 'calendar', journal: 'book' };
+  const navIcons = { focus: 'timer', items: 'board', calendar: 'calendar', journal: 'book' };
   return '<aside class="sidebar"><div class="brand"><div class="brand-icon">' + icon('timer', 26) + '</div><div><div class="brand-name">Focuswell</div><div class="brand-caption">Study workspace</div></div></div>' +
     '<div><div class="nav-label">Workspace</div><nav class="nav" aria-label="Main navigation">' +
     Object.keys(labels).map(p => '<button class="nav-button" data-page="' + p + '" ' + (page === p ? 'aria-current="page"' : '') + '>' + icon(navIcons[p]) + '<span>' + labels[p] + '</span></button>').join('') +
@@ -135,10 +136,16 @@ function heading(kicker, title, subtitle, action = '') {
 }
 function timerCard() {
   const modes = { focus: 'Focus', short: 'Short break', long: 'Long break' };
+  const ticks = Array.from({ length: 60 }, (_, i) => {
+    const a = i * Math.PI / 30, r = i % 5 === 0 ? 139 : 141;
+    return '<line x1="' + (150 + Math.sin(a) * r) + '" y1="' + (150 - Math.cos(a) * r) +
+      '" x2="' + (150 + Math.sin(a) * 145) + '" y2="' + (150 - Math.cos(a) * 145) +
+      '" stroke="#91a8c4" stroke-opacity="' + (i % 5 === 0 ? '.75' : '.35') + '" stroke-width="' + (i % 5 === 0 ? 1.5 : 1) + '" stroke-linecap="round"/>';
+  }).join('');
   return '<div class="card timer-card"><div class="segmented" aria-label="Timer mode">' +
     MODES.map(m => '<button data-mode="' + m + '" aria-pressed="' + (state.timer.mode === m) + '">' + modes[m] + '</button>').join('') +
     '</div><div class="dial"><svg viewBox="0 0 300 300" aria-hidden="true"><defs><linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#74bbff"/><stop offset="1" stop-color="#285be8"/></linearGradient></defs>' +
-    '<circle cx="150" cy="150" r="137" fill="none" stroke="#d9e4f3" stroke-width="1"/>' +
+    '<circle cx="150" cy="150" r="137" fill="none" stroke="#d9e4f3" stroke-width="1"/>' + ticks +
     '<circle cx="150" cy="150" r="123" fill="#ffffff" fill-opacity=".64" stroke="#dce6f4" stroke-width="10"/>' +
     '<circle id="ring" cx="150" cy="150" r="123" fill="none" stroke="url(#ringGradient)" stroke-width="10" stroke-linecap="round" stroke-dasharray="772.83"/></svg>' +
     '<div class="dial-center"><span class="dial-label" id="modeLabel"></span><span class="time" id="time" role="timer"></span><span class="dial-state" id="timerStatus"></span></div></div>' +
@@ -189,13 +196,18 @@ function itemsPage() {
       button('Edit', 'item-edit', 'btn-quiet', '', 'data-id="' + item.id + '"') + '</div></div></article>';
   };
   const completed = parents.filter(i => i.status === 'Done').length;
+  const percent = parents.length ? Math.round(completed / parents.length * 100) : 0;
+  const emptyCopy = ['Capture your next study topic', 'Move a card here when you start', 'Completed topics will appear here'];
+  const illustration = '<svg class="empty-art" viewBox="0 0 112 82" aria-hidden="true"><rect x="25" y="10" width="64" height="49" rx="9" transform="rotate(-9 25 10)" fill="var(--chip)" stroke="var(--accent)" stroke-opacity=".25"/><rect x="28" y="19" width="65" height="48" rx="9" fill="white" stroke="var(--accent)" stroke-opacity=".35"/><rect x="37" y="28" width="13" height="13" rx="4" fill="var(--chip)"/><path d="M55 32h25M55 38h17M38 49h41M38 55h28" stroke="var(--accent)" stroke-opacity=".42" stroke-width="3" stroke-linecap="round"/><circle cx="88" cy="61" r="10" fill="var(--accent)"/><path d="M84 61h8m-4-4v8" stroke="white" stroke-width="1.6" stroke-linecap="round"/></svg>';
   return heading('Study workspace', 'Study board', 'Move study items through your workflow.', button('Add item', 'item-add', 'btn-primary', 'plus')) +
-    '<div class="board-summary"><div><strong>Board view</strong><span class="board-divider"></span><span>' + parents.length + ' items</span></div><span>' + completed + ' completed</span></div>' +
+    '<div class="board-overview"><div class="overview-icon">' + icon('board', 21) + '</div><div class="overview-copy"><strong>Board overview</strong><span>' + parents.length + ' study ' + (parents.length === 1 ? 'item' : 'items') + ' in your workspace</span></div>' +
+    '<div class="overview-progress"><div><span>Completion</span><strong>' + percent + '%</strong></div><div class="track"><span style="width:' + percent + '%"></span></div></div></div>' +
+    '<div class="board-summary"><div><strong>' + icon('board', 17) + ' Board view</strong></div><span>Drag cards to update status</span></div>' +
     '<div class="planner">' + stages.map((stage, index) => {
       const group = parents.filter(i => i.status === stage);
       return '<section class="planner-column stage-' + index + '" data-stage="' + stage + '"><div class="section-heading"><div class="stage-heading"><i class="stage-dot"></i><h2>' + stage + '</h2><span class="stage-count">' + group.length + '</span></div>' +
         '<button class="column-add" data-action="column-add" data-stage-name="' + stage + '" aria-label="Add item to ' + stage + '">' + icon('plus', 18) + '</button></div>' +
-        (group.length ? group.map(card).join('') : '<div class="planner-empty">Drop an item here</div>') +
+        (group.length ? group.map(card).join('') : '<div class="planner-empty">' + illustration + '<strong>Nothing here yet</strong><span>' + emptyCopy[index] + '</span></div>') +
         '<button class="column-add-row" data-action="column-add" data-stage-name="' + stage + '">' + icon('plus', 16) + ' Add item</button></section>';
     }).join('') + '</div>';
 }
@@ -225,7 +237,8 @@ function editItem(id, parentId, initialStatus = 'New') {
 function render() {
   $('app').innerHTML = '<div class="app-shell">' + sidebar() + '<main class="main" id="main" tabindex="-1">' +
     '<div class="topbar"><div class="breadcrumb">Workspace ' + icon('chevron', 13) + '<strong>' + labels[page] + '</strong></div>' +
-    '<button class="local-pill" data-action="save-status" title="Review save status"><i class="status-dot"></i><span id="storageBadge">Database saved</span></button></div>' +
+    '<div class="topbar-tools"><span class="top-date">' + esc(dateText(new Date(), { weekday: 'short', month: 'short', day: 'numeric' })) + '</span>' +
+    '<button class="local-pill" data-action="save-status" title="Review save status"><i class="status-dot"></i><span id="storageBadge">Database saved</span></button></div></div>' +
     (page === 'focus' ? focusPage() : page === 'items' ? itemsPage() : page === 'calendar' ? calendarPage() : journalPage()) + '</main></div>';
   if (page === 'focus') {
     $('subject').addEventListener('input', e => { state.subject = e.target.value; persist(); });
