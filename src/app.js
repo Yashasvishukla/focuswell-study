@@ -27,8 +27,8 @@ function motivationCard() {
     '<div class="motivation-label">Discipline note</div>' +
     '<p class="motivation-quote">“You are in danger of living a life so comfortable and soft that you will die without ever realizing your true potential.”</p>' +
     '<p class="motivation-source">David Goggins · Can’t Hurt Me</p>' +
-    '<p class="motivation-reflection">“Do I know the limits to my physical strength… or can I give more in this moment?”</p>' +
-    '<p class="motivation-source">Reflection inspired by David Goggins</p>' +
+    '<p class="motivation-reflection">“I’m constantly trying to put goals in front of me, but the biggest thing is I’m trying to find more of myself.”</p>' +
+    '<p class="motivation-source"><a href="https://singjupost.com/transcript-of-david-goggins-on-joe-rogan-podcast-1080/" target="_blank" rel="noopener noreferrer">David Goggins · Joe Rogan Experience #1080</a></p>' +
     '</div></section>';
 }
 function notify(message) {
