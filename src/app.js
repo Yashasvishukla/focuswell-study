@@ -29,6 +29,8 @@ function motivationCard() {
     '<p class="motivation-source">David Goggins · Can’t Hurt Me</p>' +
     '<p class="motivation-reflection">“I’m constantly trying to put goals in front of me, but the biggest thing is I’m trying to find more of myself.”</p>' +
     '<p class="motivation-source"><a href="https://singjupost.com/transcript-of-david-goggins-on-joe-rogan-podcast-1080/" target="_blank" rel="noopener noreferrer">David Goggins · Joe Rogan Experience #1080</a></p>' +
+    '<p class="motivation-reflection">“You have nothing left to give. And give more.”</p>' +
+    '<p class="motivation-source"><a href="https://fight.fudgie.org/search/show/jr/episode/20181205_Wed_BvWB7B8tXK8" target="_blank" rel="noopener noreferrer">David Goggins · Joe Rogan Experience #1212 · 49:07</a></p>' +
     '</div></section>';
 }
 function notify(message) {
