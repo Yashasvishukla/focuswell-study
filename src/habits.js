@@ -28,7 +28,7 @@ function periodDays(key, view) {
   return Array.from({ length }, (_, i) => shiftDay(start, i));
 }
 
-export function habitPage(state, view, anchor, ui) {
+export function habitPage(state, view, anchor, checklist, ui) {
   const { esc, heading, button, icon, dateText } = ui;
   const habits = state.habits || [], today = keyFor(new Date()), days = periodDays(anchor, view);
   const checks = habits.map(h => new Set(h.checks));
@@ -38,13 +38,13 @@ export function habitPage(state, view, anchor, ui) {
     view === 'month' ? dateText(dateFor(anchor), { month: 'long', year: 'numeric' }) :
     dateText(dateFor(days[0]), { month: 'short', day: 'numeric' }) + ' – ' + dateText(dateFor(days[6]), { month: 'short', day: 'numeric', year: 'numeric' });
   const next = shiftHabitPeriod(anchor, view, 1);
-  const controls = '<div class="habit-toolbar"><div class="board-tabs habit-tabs" aria-label="Habit view">' +
+  const controls = '<div class="habit-toolbar"><div class="habit-chart-filter"><span class="small">Chart range</span><div class="board-tabs habit-tabs" aria-label="Chart range">' +
     ['day', 'week', 'month'].map(v => '<button data-action="habit-view" data-view="' + v + '" aria-pressed="' + (view === v) + '">' +
-      v[0].toUpperCase() + v.slice(1) + '</button>').join('') + '</div><div class="habit-date-controls">' +
-    '<button class="date-arrow" data-action="habit-prev" aria-label="Previous ' + view + '">‹</button>' +
-    '<button class="date-arrow" data-action="habit-next" aria-label="Next ' + view + '"' + (next > today ? ' disabled' : '') + '>›</button>' +
+      v[0].toUpperCase() + v.slice(1) + '</button>').join('') + '</div></div><div class="habit-date-controls">' +
+    '<button class="date-arrow" data-action="habit-prev" aria-label="Previous chart ' + view + '">‹</button>' +
+    '<button class="date-arrow" data-action="habit-next" aria-label="Next chart ' + view + '"' + (next > today ? ' disabled' : '') + '>›</button>' +
     '<button class="date-today" data-action="habit-today">Today</button>' +
-    '<input type="date" id="habitDate" aria-label="Choose a date" min="1900-01-01" max="' + today + '" value="' + anchor + '"></div></div>';
+    '<input type="date" id="habitDate" aria-label="Choose chart date" min="1900-01-01" max="' + today + '" value="' + anchor + '"></div></div>';
   const graph = () => {
     const percent = habits.length ? Math.round(total / habits.length * 100) : 0;
     const active = daily.filter(n => n > 0).length;
@@ -72,22 +72,31 @@ export function habitPage(state, view, anchor, ui) {
       '<input type="checkbox" data-habit="' + esc(habit.id) + '" data-check-day="' + day + '" aria-label="' + esc(label) + '"' +
       (checked ? ' checked' : '') + (day > today ? ' disabled' : '') + '><span class="habit-mark" aria-hidden="true">' + icon('check', 16) + '</span></label>';
   };
-  const matrix = habits.length ? '<div class="card habit-matrix-scroll" data-period="' + view + ':' + anchor + '" tabindex="0" aria-label="Habit checklist, scroll to see more dates">' +
-    '<table class="habit-matrix' + (view === 'day' ? ' single-day' : '') + '" style="--day-count:' + days.length + '">' +
-    '<colgroup><col class="habit-name-col">' + days.map(() => '<col>').join('') + '</colgroup>' +
-    '<thead><tr><th scope="col" class="habit-sticky">Habit</th>' + days.map(day =>
+  const checklistDays = Array.from({ length: checklist.size }, (_, i) => shiftDay(checklist.end, i - checklist.size + 1));
+  const endTitle = dateText(dateFor(checklist.end), { month: 'short', day: 'numeric', year: 'numeric' });
+  const checklistTitle = checklist.size === 1 ? endTitle :
+    dateText(dateFor(checklistDays[0]), { month: 'short', day: 'numeric' }) + ' – ' + endTitle;
+  const checklistControls = '<div class="habit-checklist-controls">' +
+    '<button class="date-arrow" data-action="checklist-prev" aria-label="Previous checklist dates">‹</button>' +
+    '<button class="date-arrow" data-action="checklist-next" aria-label="Next checklist dates"' + (checklist.end >= today ? ' disabled' : '') + '>›</button>' +
+    '<button class="date-today" data-action="checklist-today">Today</button>' +
+    '<input type="date" id="habitChecklistDate" aria-label="Checklist ending date" min="1900-01-01" max="' + today + '" value="' + checklist.end + '"></div>';
+  const matrix = habits.length ? '<div class="card habit-matrix-scroll">' +
+    '<table class="habit-matrix">' +
+    '<colgroup><col class="habit-name-col">' + checklistDays.map(() => '<col>').join('') + '</colgroup>' +
+    '<thead><tr><th scope="col" class="habit-sticky">Habit</th>' + checklistDays.map(day =>
       '<th scope="col" class="' + (day === today ? 'habit-today' : '') + '"><span>' +
       esc(dateText(dateFor(day), { weekday: 'short' })) + '</span><b>' + dateFor(day).getDate() + '</b></th>').join('') +
     '</tr></thead><tbody>' + habits.map((h, i) => '<tr class="color-' + h.color + '"><th scope="row" class="habit-sticky">' +
       '<div class="habit-name"><span class="habit-dot"></span><div><strong>' + esc(h.title) + '</strong><span class="habit-row-count">' +
-      days.filter(day => checks[i].has(day)).length + ' / ' + days.length + ' done</span></div></div>' +
+      checklistDays.filter(day => checks[i].has(day)).length + ' / ' + checklistDays.length + ' shown</span></div></div>' +
       button('Edit', 'habit-edit', 'btn-quiet habit-edit', '', 'data-id="' + esc(h.id) + '" aria-label="Edit ' + esc(h.title) + '"') +
-      '</th>' + days.map(day => '<td class="' + (day === today ? 'habit-today' : '') + '">' + checkbox(h, day, checks[i].has(day)) + '</td>').join('') +
+      '</th>' + checklistDays.map(day => '<td class="' + (day === today ? 'habit-today' : '') + '">' + checkbox(h, day, checks[i].has(day)) + '</td>').join('') +
       '</tr>').join('') + '</tbody></table></div>' :
     '<div class="card habit-empty"><div class="habit-empty-icon">' + icon('target', 27) + '</div><h2>Start your habit tracker</h2>' +
       '<p>Choose a daily activity and mark it complete as you go.</p>' + button('Add habit', 'habit-add', 'btn-primary', 'plus') + '</div>';
   return heading('Personal workspace', 'Habit tracker', 'Track your daily activities and review your consistency.', button('Add habit', 'habit-add', 'btn-primary', 'plus')) +
     controls + '<div class="habit-period"><h2>' + esc(title) + '</h2></div>' + graph() +
-    '<div class="habit-checklist-heading"><h2>Habit checklist</h2>' +
-    (view === 'month' ? '<span class="small">Scroll to view all dates</span>' : '') + '</div>' + matrix;
+    '<section class="habit-checklist"><div class="habit-checklist-heading"><div><h2>Habit checklist</h2><p class="small">' +
+    esc(checklistTitle) + '</p></div>' + checklistControls + '</div>' + matrix + '</section>';
 }

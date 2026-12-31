@@ -25,6 +25,8 @@ let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selected = keyFor(new Date());
 let query = '';
 let habitView = 'day', habitDate = keyFor(new Date());
+let checklistEnd = keyFor(new Date()), checklistSize = 1;
+let checklistObserver, checklistFrame;
 function motivationCard() {
   return '<section class="motivation-card" aria-label="Discipline note"><div class="motivation-mark" aria-hidden="true">“</div><div class="motivation-copy">' +
     '<div class="motivation-label">Discipline note</div>' +
@@ -330,15 +332,15 @@ function editHabit(id) {
   }
 }
 function render() {
-  const oldMatrix = document.querySelector('.habit-matrix-scroll');
-  const oldPeriod = oldMatrix?.dataset.period, oldScroll = oldMatrix?.scrollLeft;
+  checklistObserver?.disconnect();
+  if (checklistFrame) { cancelAnimationFrame(checklistFrame); checklistFrame = null; }
   $('app').innerHTML = '<div class="app-shell">' + sidebar() + '<main class="main page-' + page + '" id="main" tabindex="-1">' +
     '<div class="topbar"><div class="breadcrumb">Workspace ' + icon('chevron', 13) + '<strong>' + labels[page] + '</strong></div>' +
     '<div class="topbar-tools"><span class="top-date">' + esc(dateText(new Date(), { weekday: 'short', month: 'short', day: 'numeric' })) + '</span>' +
     '<button class="local-pill" data-action="save-status" title="Review save status"><i class="status-dot"></i><span id="storageBadge">Database saved</span></button></div></div>' +
     motivationCard() +
     (page === 'focus' ? focusPage() : page === 'items' ? itemsPage() : page === 'calendar' ? calendarPage() :
-      page === 'habits' ? habitPage(state, habitView, habitDate, { esc, heading, button, icon, dateText }) : journalPage()) + '</main></div>';
+      page === 'habits' ? habitPage(state, habitView, habitDate, { end: checklistEnd, size: checklistSize }, { esc, heading, button, icon, dateText }) : journalPage()) + '</main></div>';
   if (page === 'focus') {
     $('subject').addEventListener('input', e => { state.subject = e.target.value; persist(); });
     $('notes').addEventListener('input', e => { state.notes = e.target.value; persist(); });
@@ -350,14 +352,26 @@ function render() {
   }
   if (page === 'calendar') renderCalendar();
   if (page === 'habits') {
-    const matrix = document.querySelector('.habit-matrix-scroll');
-    if (matrix && matrix.dataset.period === oldPeriod) matrix.scrollLeft = oldScroll;
-    else if (matrix) {
-      const today = matrix.querySelector('thead .habit-today'), name = matrix.querySelector('thead .habit-sticky');
-      if (today && name) {
-        const offset = today.getBoundingClientRect().left - matrix.getBoundingClientRect().left;
-        matrix.scrollLeft = Math.max(0, offset - name.getBoundingClientRect().width - (matrix.clientWidth - name.getBoundingClientRect().width) / 2);
-      }
+    const section = document.querySelector('.habit-checklist');
+    if (section) {
+      checklistObserver ||= new ResizeObserver(() => {
+        if (checklistFrame) return;
+        checklistFrame = requestAnimationFrame(() => {
+          checklistFrame = null;
+          const current = document.querySelector('.habit-checklist');
+          if (!current || page !== 'habits') return;
+          const styles = getComputedStyle(current);
+          const nameWidth = parseFloat(styles.getPropertyValue('--habit-name-width'));
+          const cellWidth = parseFloat(styles.getPropertyValue('--habit-cell-width'));
+          const size = Math.max(1, Math.floor((current.clientWidth - nameWidth - 2) / cellWidth));
+          if (size === checklistSize) return;
+          const focused = document.activeElement;
+          const habit = focused?.dataset.habit, day = focused?.dataset.checkDay;
+          checklistSize = size; render();
+          if (habit && day) document.querySelector('input[data-habit="' + habit + '"][data-check-day="' + day + '"]')?.focus({ preventScroll: true });
+        });
+      });
+      checklistObserver.observe(section);
     }
   }
   updateLive();
@@ -581,6 +595,11 @@ document.addEventListener('click', e => {
   } else if (['habit-prev', 'habit-next', 'habit-today'].includes(action)) {
     const next = action === 'habit-today' ? keyFor(new Date()) : shiftHabitPeriod(habitDate, habitView, action === 'habit-prev' ? -1 : 1);
     if (validDay(next) && next >= '1900-01-01' && next <= keyFor(new Date())) { habitDate = next; render(); }
+  } else if (['checklist-prev', 'checklist-next', 'checklist-today'].includes(action)) {
+    const today = keyFor(new Date());
+    const next = action === 'checklist-today' ? today :
+      shiftHabitPeriod(checklistEnd, 'day', action === 'checklist-prev' ? -checklistSize : checklistSize);
+    if (validDay(next) && next >= '1900-01-01') { checklistEnd = next > today ? today : next; render(); }
   } else if (action === 'save-status') {
     if (sessionExpired) showReauth();
     else if (conflict) showConflict();
@@ -630,6 +649,12 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); $('toggle').click();
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'habitChecklistDate') {
+    if (validDay(e.target.value) && e.target.value >= '1900-01-01' && e.target.value <= keyFor(new Date())) {
+      checklistEnd = e.target.value; render();
+    }
+    return;
+  }
   if (e.target.id === 'habitDate') {
     if (validDay(e.target.value) && e.target.value >= '1900-01-01' && e.target.value <= keyFor(new Date())) {
       habitDate = e.target.value; render();

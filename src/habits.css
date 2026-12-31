@@ -8,10 +8,11 @@
 .habit-toolbar, .habit-date-controls, .habit-period, .habit-chart-heading,
 .habit-checklist-heading, .habit-day-chart, .habit-name { display: flex; align-items: center; }
 .habit-toolbar { justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 0 20px; }
+.habit-chart-filter { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
 .habit-tabs { margin: 0; }
 .habit-tabs button { min-height: 38px; }
-.habit-date-controls { gap: 6px; flex-wrap: wrap; }
-.date-arrow, .date-today, .habit-date-controls input {
+.habit-date-controls, .habit-checklist-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.date-arrow, .date-today, .habit-date-controls input, .habit-checklist-controls input {
   min-height: 42px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -20,7 +21,7 @@
 }
 .date-arrow { width: 42px; font-size: 24px; line-height: 1; }
 .date-today { padding: 0 13px; font-size: 14px; font-weight: 600; }
-.habit-date-controls input { padding: 0 9px; min-width: 0; font-size: 14px; }
+.habit-date-controls input, .habit-checklist-controls input { padding: 0 9px; min-width: 0; font-size: 14px; }
 .habit-period { margin: 0 0 12px; }
 .habit-period h2, .habit-checklist-heading h2 { font-size: clamp(19px, 2vw, 25px); letter-spacing: -.6px; }
 .habit-chart { padding: 22px; margin-bottom: 24px; }
@@ -51,11 +52,11 @@
 .habit-plot-column.future .habit-bar-space { background: #f6f8fc; }
 .habit-plot-column small { font-size: 11px; color: var(--muted); }
 .habit-chart-caption { margin-top: 6px; }
+.habit-checklist { --habit-name-width: 210px; --habit-cell-width: 44px; }
 .habit-checklist-heading { margin-bottom: 12px; }
-.habit-matrix-scroll { overflow: auto; --habit-name-width: 210px; --habit-cell-width: 48px; }
-.habit-matrix { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; min-width: calc(var(--habit-name-width) + var(--day-count) * var(--habit-cell-width)); }
+.habit-matrix-scroll { overflow: hidden; }
+.habit-matrix { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; }
 .habit-matrix .habit-name-col { width: var(--habit-name-width); }
-.habit-matrix.single-day { min-width: 0; }
 .habit-matrix th, .habit-matrix td { border-bottom: 1px solid var(--line); text-align: center; }
 .habit-matrix thead th { background: #f5f7fc; padding: 10px 2px; color: var(--muted); font-size: 12px; font-weight: 500; }
 .habit-matrix thead b { display: block; color: var(--ink); font-size: 16px; font-weight: 650; }
@@ -100,10 +101,10 @@
   .main.page-habits { display: flex; flex-direction: column; }
   .page-habits > .topbar { order: -1; }
   .page-habits > .motivation-card { order: 2; }
-  .habit-date-controls { width: 100%; }
-  .habit-date-controls input { flex: 1; }
+  .habit-date-controls, .habit-checklist-controls { width: 100%; }
+  .habit-date-controls input, .habit-checklist-controls input { flex: 1; }
   .habit-chart { padding: 16px; }
-  .habit-matrix-scroll { --habit-name-width: 120px; --habit-cell-width: 40px; }
+  .habit-checklist { --habit-name-width: 120px; }
   .habit-matrix .habit-sticky { padding: 10px 8px; box-shadow: 2px 0 4px #2636560c; }
   .habit-name strong { font-size: 14px; }
   .habit-name { gap: 5px; }
