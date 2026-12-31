@@ -1,5 +1,6 @@
 import { STORAGE_KEY, MODES, HABIT_COLORS, validDay, freshState, newTimer, keyFor, dateFor, segmentTime, remaining, activeSegments, startTimer, pauseTimer, finishTimer, completeTimer, portions, dailyTotals, importBackup, logBoardActivity } from './core.js';
 import { habitPage, shiftHabitPeriod } from './habits.js';
+import { journalContent } from './journal.js';
 
 const icons = {
   timer: '<circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4v4m0 4 3 2m3-9 2 2"/>',
@@ -24,6 +25,7 @@ let revision = 0, loaded = false, pending = false, saving = false, saveTimer, co
 let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selected = keyFor(new Date());
 let query = '';
+let journalTopic = null, journalDetailOpen = false;
 let habitView = 'day', habitDate = keyFor(new Date());
 let checklistEnd = keyFor(new Date()), checklistSize = 1;
 let checklistObserver, checklistFrame;
@@ -189,8 +191,8 @@ function calendarPage() {
     '<div id="calendarGrid" class="calendar-grid"></div></div><div class="section"><div class="section-heading"><h2 id="selectedTitle"></h2></div><div class="card" id="dayList"></div></div>';
 }
 function journalPage() {
-  return heading('Study history', 'Study journal', 'Your saved sessions and notes.', button('Add session', 'add', 'btn-primary', 'plus')) +
-    '<div class="field search-field"><label for="search">Search sessions</label><input id="search" type="search" placeholder="Search labels or notes…" value="' + esc(query) + '"></div><div class="card" id="journalList"></div>';
+  return heading('Study history', 'Study journal', 'Review focused sessions and notes by topic.', button('Add session', 'add', 'btn-primary', 'plus')) +
+    '<div class="field search-field"><label for="search">Search topics and notes</label><input id="search" type="search" placeholder="Search topics or notes…" value="' + esc(query) + '"></div><div id="journalList"></div>';
 }
 const stages = ['New', 'In progress', 'Done'];
 let boardView = 'board', progressDay = keyFor(new Date()), progressEnd = progressDay;
@@ -347,7 +349,9 @@ function render() {
     renderList('recentList', state.entries.slice(0, 4));
   }
   if (page === 'journal') {
-    $('search').addEventListener('input', e => { query = e.target.value; renderJournal(); });
+    $('search').addEventListener('input', e => {
+      query = e.target.value; journalTopic = null; journalDetailOpen = false; renderJournal();
+    });
     renderJournal();
   }
   if (page === 'calendar') renderCalendar();
@@ -413,8 +417,11 @@ function renderList(id, entries, day) {
   }).join('') : '<div class="empty">No sessions yet. Your saved focus sessions will appear here.</div>';
 }
 function renderJournal() {
-  const q = query.trim().toLowerCase();
-  renderList('journalList', state.entries.filter(e => (e.subject + ' ' + e.notes).toLowerCase().includes(q)));
+  const container = $('journalList');
+  if (!container) return;
+  const result = journalContent(state.entries, query, journalTopic, journalDetailOpen, { esc, dateText, compact, button });
+  journalTopic = result.selected;
+  container.innerHTML = result.html;
 }
 function renderCalendar() {
   const y = month.getFullYear(), m = month.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
@@ -630,6 +637,17 @@ document.addEventListener('click', e => {
   else if (action === 'finish') saveSession();
   else if (action === 'settings') settings();
   else if (action === 'journal') navigate('journal');
+  else if (action === 'journal-topic') {
+    journalTopic = target.dataset.topic; journalDetailOpen = true; renderJournal();
+    const topicButton = [...document.querySelectorAll('[data-action="journal-topic"]')].find(b => b.dataset.topic === journalTopic);
+    if (topicButton?.getClientRects().length) topicButton.focus({ preventScroll: true });
+    else { $('journalTopicHeading')?.focus(); $('journalTopicHeading')?.scrollIntoView({ block: 'start' }); }
+  } else if (action === 'journal-back') {
+    journalDetailOpen = false; renderJournal();
+    [...document.querySelectorAll('[data-action="journal-topic"]')].find(b => b.dataset.topic === journalTopic)?.focus();
+  } else if (action === 'journal-clear') {
+    query = ''; journalTopic = null; journalDetailOpen = false; $('search').value = ''; renderJournal(); $('search').focus();
+  }
   else if (action === 'add') editEntry();
   else if (action === 'edit') editEntry(target.dataset.id);
   else if (action === 'delete') {
