@@ -1,11 +1,15 @@
 export const STORAGE_KEY = 'focuswell.workspace.v2';
 export const DEFAULTS = { focus: 25, short: 5, long: 15, goal: 120, sound: false };
 export const MODES = ['focus', 'short', 'long'];
+export const HABIT_COLORS = ['blue', 'mint', 'purple', 'orange', 'pink', 'teal'];
+export function validDay(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && keyFor(dateFor(value)) === value;
+}
 export function newTimer(mode, settings) {
   return { mode, remaining: settings[mode] * 60000, end: null, segments: [] };
 }
 export function freshState() {
-  return { version: 2, settings: { ...DEFAULTS }, timer: newTimer('focus', DEFAULTS), entries: [], items: [], activity: [], subject: '', notes: '', cycle: 0 };
+  return { version: 2, settings: { ...DEFAULTS }, timer: newTimer('focus', DEFAULTS), entries: [], items: [], activity: [], habits: [], subject: '', notes: '', cycle: 0 };
 }
 export function logBoardActivity(state, item, action, from = '', to = '', now = Date.now()) {
   state.activity ||= [];
@@ -101,6 +105,13 @@ export function validState(s) {
     MODES.every(m => Number.isInteger(s.settings[m]) && s.settings[m] >= 1 && s.settings[m] <= 180) &&
     Number.isInteger(s.settings.goal) && s.settings.goal >= 1 && s.settings.goal <= 1440 &&
     typeof s.settings.sound === 'boolean' && typeof s.subject === 'string' && typeof s.notes === 'string' &&
+    (s.habits === undefined || (Array.isArray(s.habits) && s.habits.length <= 200 &&
+      new Set(s.habits.map(h => h?.id)).size === s.habits.length && s.habits.every(h =>
+        h && typeof h.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(h.id) &&
+        typeof h.title === 'string' && h.title.trim().length > 0 && h.title.length <= 120 &&
+        typeof h.notes === 'string' && h.notes.length <= 500 && HABIT_COLORS.includes(h.color) &&
+        Array.isArray(h.checks) && h.checks.length <= 20000 && h.checks.every(validDay) &&
+        new Set(h.checks).size === h.checks.length))) &&
     (s.items === undefined || (Array.isArray(s.items) && s.items.length <= 5000 && s.items.every(i =>
       i && typeof i.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(i.id) &&
       (i.parentId === null || (typeof i.parentId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(i.parentId))) &&

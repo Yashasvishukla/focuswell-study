@@ -1,4 +1,5 @@
-import { STORAGE_KEY, MODES, freshState, newTimer, keyFor, dateFor, segmentTime, remaining, activeSegments, startTimer, pauseTimer, finishTimer, completeTimer, portions, dailyTotals, importBackup, logBoardActivity } from './core.js';
+import { STORAGE_KEY, MODES, HABIT_COLORS, validDay, freshState, newTimer, keyFor, dateFor, segmentTime, remaining, activeSegments, startTimer, pauseTimer, finishTimer, completeTimer, portions, dailyTotals, importBackup, logBoardActivity } from './core.js';
+import { habitPage, shiftHabitPeriod } from './habits.js';
 
 const icons = {
   timer: '<circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4v4m0 4 3 2m3-9 2 2"/>',
@@ -9,6 +10,7 @@ const icons = {
   reset: '<path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/>', check: '<path d="m5 12 4 4L19 6"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>', target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   board: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m6-16v16"/>',
+  habits: '<rect x="4" y="4" width="16" height="16" rx="5"/><path d="m8 12 3 3 5-6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
 };
 function icon(name, size = 20) {
@@ -16,12 +18,13 @@ function icon(name, size = 20) {
 }
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const labels = { focus: 'Focus timer', items: 'Study board', calendar: 'Calendar', journal: 'Study journal' };
+const labels = { focus: 'Focus timer', items: 'Study board', calendar: 'Calendar', journal: 'Study journal', habits: 'Habit tracker' };
 let state = freshState(), storageOK = true, page = 'focus', toastTimeout;
 let revision = 0, loaded = false, pending = false, saving = false, saveTimer, conflict = null, sessionExpired = false, accountId = null;
 let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selected = keyFor(new Date());
 let query = '';
+let habitView = 'day', habitDate = keyFor(new Date());
 function motivationCard() {
   return '<section class="motivation-card" aria-label="Discipline note"><div class="motivation-mark" aria-hidden="true">“</div><div class="motivation-copy">' +
     '<div class="motivation-label">Discipline note</div>' +
@@ -138,10 +141,11 @@ function settle() {
   return true;
 }
 function sidebar() {
-  const navIcons = { focus: 'timer', items: 'board', calendar: 'calendar', journal: 'book' };
+  const navIcons = { focus: 'timer', items: 'board', calendar: 'calendar', journal: 'book', habits: 'habits' };
+  const mobileLabels = { focus: 'Focus', items: 'Board', calendar: 'Calendar', journal: 'Journal', habits: 'Habits' };
   return '<aside class="sidebar"><div class="brand"><div class="brand-icon">' + icon('timer', 26) + '</div><div><div class="brand-name">Focuswell</div><div class="brand-caption">Study workspace</div></div></div>' +
     '<div><div class="nav-label">Workspace</div><nav class="nav" aria-label="Main navigation">' +
-    Object.keys(labels).map(p => '<button class="nav-button" data-page="' + p + '" ' + (page === p ? 'aria-current="page"' : '') + '>' + icon(navIcons[p]) + '<span>' + labels[p] + '</span></button>').join('') +
+    Object.keys(labels).map(p => '<button class="nav-button" data-page="' + p + '" ' + (page === p ? 'aria-current="page"' : '') + '>' + icon(navIcons[p]) + '<span class="nav-full">' + labels[p] + '</span><span class="nav-short">' + mobileLabels[p] + '</span></button>').join('') +
     '</nav></div><div class="side-bottom"><div class="goal-card"><div class="overline">Daily goal</div><div class="goal-value" id="sideGoal"></div><div class="track"><span id="sideTrack"></span></div><div class="small" id="sideCaption"></div></div>' +
     '<button class="settings-button" data-action="settings" aria-label="Settings">' + icon('settings') + '<span>Settings</span></button></div></aside>';
 }
@@ -303,13 +307,40 @@ function editItem(id, parentId, initialStatus = 'New') {
     }, true);
   }
 }
+function editHabit(id) {
+  const habit = (state.habits || []).find(h => h.id === id);
+  const content = field('Habit name', 'habitTitle', habit?.title || '', 'text', 'maxlength="120" required') +
+    '<div class="field"><label for="habitColor">Color</label><select id="habitColor" name="habitColor">' +
+    HABIT_COLORS.map(color => '<option value="' + color + '"' + ((habit?.color || 'blue') === color ? ' selected' : '') + '>' +
+      color[0].toUpperCase() + color.slice(1) + '</option>').join('') + '</select></div>' +
+    '<div class="field"><label for="habitNotes">Description</label><textarea id="habitNotes" name="habitNotes" maxlength="500" placeholder="Optional details">' +
+    esc(habit?.notes || '') + '</textarea></div>';
+  modal(habit ? 'Edit habit' : 'Add habit', content, { label: 'Save habit' }, form => {
+    const title = String(form.get('habitTitle')).trim(), color = String(form.get('habitColor'));
+    if (!title || !HABIT_COLORS.includes(color)) throw new Error('Enter a habit name and choose a color.');
+    state.habits ||= [];
+    if (!habit && state.habits.length >= 200) throw new Error('Your tracker can hold up to 200 habits.');
+    const updated = { id: habit?.id || crypto.randomUUID(), title, color, notes: String(form.get('habitNotes')).trim(), checks: habit?.checks || [] };
+    if (habit) state.habits = state.habits.map(h => h.id === id ? updated : h);
+    else state.habits.push(updated);
+  });
+  if (habit) {
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'btn btn-danger'; remove.textContent = 'Delete habit';
+    dialog.querySelector('.actions').prepend(remove);
+    remove.onclick = () => confirm('Delete habit?', 'This permanently removes the habit and its completion history.', 'Delete habit', () => {
+      state.habits = state.habits.filter(h => h.id !== id);
+    }, true);
+  }
+}
 function render() {
-  $('app').innerHTML = '<div class="app-shell">' + sidebar() + '<main class="main" id="main" tabindex="-1">' +
+  $('app').innerHTML = '<div class="app-shell">' + sidebar() + '<main class="main page-' + page + '" id="main" tabindex="-1">' +
     '<div class="topbar"><div class="breadcrumb">Workspace ' + icon('chevron', 13) + '<strong>' + labels[page] + '</strong></div>' +
     '<div class="topbar-tools"><span class="top-date">' + esc(dateText(new Date(), { weekday: 'short', month: 'short', day: 'numeric' })) + '</span>' +
     '<button class="local-pill" data-action="save-status" title="Review save status"><i class="status-dot"></i><span id="storageBadge">Database saved</span></button></div></div>' +
     motivationCard() +
-    (page === 'focus' ? focusPage() : page === 'items' ? itemsPage() : page === 'calendar' ? calendarPage() : journalPage()) + '</main></div>';
+    (page === 'focus' ? focusPage() : page === 'items' ? itemsPage() : page === 'calendar' ? calendarPage() :
+      page === 'habits' ? habitPage(state, habitView, habitDate, { esc, heading, button, icon, dateText }) : journalPage()) + '</main></div>';
   if (page === 'focus') {
     $('subject').addEventListener('input', e => { state.subject = e.target.value; persist(); });
     $('notes').addEventListener('input', e => { state.notes = e.target.value; persist(); });
@@ -534,6 +565,13 @@ document.addEventListener('click', e => {
     if (['board', 'progress'].includes(target.dataset.view)) { boardView = target.dataset.view; render(); }
   } else if (action === 'progress-day') {
     progressDay = target.dataset.dayKey; render();
+  } else if (action === 'habit-add') editHabit();
+  else if (action === 'habit-edit') editHabit(target.dataset.id);
+  else if (action === 'habit-view') {
+    if (['day', 'week', 'month'].includes(target.dataset.view)) { habitView = target.dataset.view; render(); }
+  } else if (['habit-prev', 'habit-next', 'habit-today'].includes(action)) {
+    const next = action === 'habit-today' ? keyFor(new Date()) : shiftHabitPeriod(habitDate, habitView, action === 'habit-prev' ? -1 : 1);
+    if (validDay(next) && next >= '1900-01-01' && next <= keyFor(new Date())) { habitDate = next; render(); }
   } else if (action === 'save-status') {
     if (sessionExpired) showReauth();
     else if (conflict) showConflict();
@@ -583,6 +621,21 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); $('toggle').click();
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'habitDate') {
+    if (validDay(e.target.value) && e.target.value >= '1900-01-01' && e.target.value <= keyFor(new Date())) {
+      habitDate = e.target.value; render();
+    }
+    return;
+  }
+  if (e.target.dataset.habit) {
+    const habit = (state.habits || []).find(h => h.id === e.target.dataset.habit), day = e.target.dataset.checkDay;
+    if (!habit || !validDay(day) || day > keyFor(new Date())) return;
+    if (e.target.checked && !habit.checks.includes(day)) habit.checks.push(day);
+    else if (!e.target.checked) habit.checks = habit.checks.filter(d => d !== day);
+    const selector = 'input[data-habit="' + habit.id + '"][data-check-day="' + day + '"]';
+    persist(); render(); document.querySelector(selector)?.focus({ preventScroll: true });
+    return;
+  }
   if (e.target.id === 'progressDate') {
     const value = e.target.value;
     if (/^\d{4}-\d{2}-\d{2}$/.test(value) && keyFor(dateFor(value)) === value && value <= keyFor(new Date())) {
