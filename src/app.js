@@ -30,10 +30,6 @@ function motivationCard() {
     '<div class="motivation-label">Discipline note</div>' +
     '<p class="motivation-quote">“You are in danger of living a life so comfortable and soft that you will die without ever realizing your true potential.”</p>' +
     '<p class="motivation-source">David Goggins · Can’t Hurt Me</p>' +
-    '<p class="motivation-reflection">“I’m constantly trying to put goals in front of me, but the biggest thing is I’m trying to find more of myself.”</p>' +
-    '<p class="motivation-source"><a href="https://singjupost.com/transcript-of-david-goggins-on-joe-rogan-podcast-1080/" target="_blank" rel="noopener noreferrer">David Goggins · Joe Rogan Experience #1080</a></p>' +
-    '<p class="motivation-reflection">“You have nothing left to give. And give more.”</p>' +
-    '<p class="motivation-source"><a href="https://fight.fudgie.org/search/show/jr/episode/20181205_Wed_BvWB7B8tXK8" target="_blank" rel="noopener noreferrer">David Goggins · Joe Rogan Experience #1212 · 49:07</a></p>' +
     '</div></section>';
 }
 function notify(message) {
@@ -334,6 +330,8 @@ function editHabit(id) {
   }
 }
 function render() {
+  const oldMatrix = document.querySelector('.habit-matrix-scroll');
+  const oldPeriod = oldMatrix?.dataset.period, oldScroll = oldMatrix?.scrollLeft;
   $('app').innerHTML = '<div class="app-shell">' + sidebar() + '<main class="main page-' + page + '" id="main" tabindex="-1">' +
     '<div class="topbar"><div class="breadcrumb">Workspace ' + icon('chevron', 13) + '<strong>' + labels[page] + '</strong></div>' +
     '<div class="topbar-tools"><span class="top-date">' + esc(dateText(new Date(), { weekday: 'short', month: 'short', day: 'numeric' })) + '</span>' +
@@ -351,6 +349,17 @@ function render() {
     renderJournal();
   }
   if (page === 'calendar') renderCalendar();
+  if (page === 'habits') {
+    const matrix = document.querySelector('.habit-matrix-scroll');
+    if (matrix && matrix.dataset.period === oldPeriod) matrix.scrollLeft = oldScroll;
+    else if (matrix) {
+      const today = matrix.querySelector('thead .habit-today'), name = matrix.querySelector('thead .habit-sticky');
+      if (today && name) {
+        const offset = today.getBoundingClientRect().left - matrix.getBoundingClientRect().left;
+        matrix.scrollLeft = Math.max(0, offset - name.getBoundingClientRect().width - (matrix.clientWidth - name.getBoundingClientRect().width) / 2);
+      }
+    }
+  }
   updateLive();
   updateStorageBadge();
 }
