@@ -16,6 +16,8 @@ export function logBoardActivity(state, item, action, from = '', to = '', now = 
   state.activity.unshift({
     id: globalThis.crypto.randomUUID(), itemId: item.id, title: item.title,
     kind: item.parentId ? 'subtask' : 'item', action, from, to,
+    parentId: item.parentId || null, status: to || item.status,
+    ...(['created', 'updated', 'deleted'].includes(action) ? { notes: item.notes || '' } : {}),
     time: now, day: keyFor(new Date(now))
   });
   if (state.activity.length > 10000) state.activity.length = 10000;
@@ -121,6 +123,9 @@ export function validState(s) {
       a && typeof a.id === 'string' && typeof a.itemId === 'string' && typeof a.title === 'string' &&
       ['item', 'subtask'].includes(a.kind) && ['created', 'updated', 'moved', 'deleted'].includes(a.action) &&
       typeof a.from === 'string' && typeof a.to === 'string' && number(a.time) &&
+      (a.notes === undefined || (typeof a.notes === 'string' && a.notes.length <= 12000)) &&
+      (a.status === undefined || ['New', 'In progress', 'Done'].includes(a.status)) &&
+      (a.parentId === undefined || a.parentId === null || (typeof a.parentId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(a.parentId))) &&
       typeof a.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.day)))) &&
     Number.isInteger(s.cycle) && s.cycle >= 0 && s.cycle < 4 && s.timer &&
     MODES.includes(s.timer.mode) && number(s.timer.remaining) && s.timer.remaining <= s.settings[s.timer.mode] * 60000 &&

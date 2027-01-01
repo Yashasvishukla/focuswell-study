@@ -1,6 +1,7 @@
 import { STORAGE_KEY, MODES, HABIT_COLORS, validDay, freshState, newTimer, keyFor, dateFor, segmentTime, remaining, activeSegments, startTimer, pauseTimer, finishTimer, completeTimer, portions, dailyTotals, importBackup, logBoardActivity } from './core.js';
 import { habitPage, shiftHabitPeriod } from './habits.js';
 import { journalContent } from './journal.js';
+import { boardDaysContent, shiftBoardDay } from './board-days.js';
 
 const icons = {
   timer: '<circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4v4m0 4 3 2m3-9 2 2"/>',
@@ -195,7 +196,7 @@ function journalPage() {
     '<div class="field search-field"><label for="search">Search topics and notes</label><input id="search" type="search" placeholder="Search topics or notes…" value="' + esc(query) + '"></div><div id="journalList"></div>';
 }
 const stages = ['New', 'In progress', 'Done'];
-let boardView = 'board', progressDay = keyFor(new Date()), progressEnd = progressDay;
+let boardView = 'days', boardDay = keyFor(new Date()), progressDay = keyFor(new Date()), progressEnd = progressDay;
 function moveItem(item, status) {
   if (item.status === status) return;
   logBoardActivity(state, item, 'moved', item.status, status);
@@ -203,11 +204,14 @@ function moveItem(item, status) {
 }
 function boardTabs() {
   return '<div class="board-tabs" aria-label="Study board view">' +
-    ['board', 'progress'].map(v => '<button data-action="board-view" data-view="' + v + '" aria-pressed="' + (boardView === v) + '">' +
-      (v === 'board' ? 'Board' : 'Progress') + '</button>').join('') + '</div>';
+    ['days', 'board', 'progress'].map(v => '<button data-action="board-view" data-view="' + v + '" aria-pressed="' + (boardView === v) + '">' +
+      (v === 'days' ? 'By day' : v === 'board' ? 'Board' : 'Progress') + '</button>').join('') + '</div>';
 }
 function itemsPage() {
   if (boardView === 'progress') return progressPage();
+  if (boardView === 'days') return heading('Study workspace', 'Study board', 'Review study items and notes by day.',
+    button('Add item', 'item-add', 'btn-primary', 'plus')) + boardTabs() +
+    boardDaysContent(state, boardDay, { esc, dateText, button, compact });
   const parents = state.items.filter(i => !i.parentId);
   const card = item => {
     const children = state.items.filter(i => i.parentId === item.id);
@@ -592,7 +596,12 @@ document.addEventListener('click', e => {
   const action = target.dataset.action;
   if (!action) return;
   if (action === 'board-view') {
-    if (['board', 'progress'].includes(target.dataset.view)) { boardView = target.dataset.view; render(); }
+    if (['days', 'board', 'progress'].includes(target.dataset.view)) { boardView = target.dataset.view; render(); }
+  } else if (['board-day-prev', 'board-day-next', 'board-day-today', 'board-day-select'].includes(action)) {
+    const today = keyFor(new Date());
+    const next = action === 'board-day-today' ? today : action === 'board-day-select' ? target.dataset.dayKey :
+      shiftBoardDay(boardDay, action === 'board-day-prev' ? -1 : 1);
+    if (validDay(next) && next >= '1900-01-01' && next <= today) { boardDay = next; render(); }
   } else if (action === 'progress-day') {
     progressDay = target.dataset.dayKey; render();
   } else if (action === 'habit-add') editHabit();
@@ -667,6 +676,12 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); $('toggle').click();
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'boardDayDate') {
+    if (validDay(e.target.value) && e.target.value >= '1900-01-01' && e.target.value <= keyFor(new Date())) {
+      boardDay = e.target.value; render();
+    }
+    return;
+  }
   if (e.target.id === 'habitChecklistDate') {
     if (validDay(e.target.value) && e.target.value >= '1900-01-01' && e.target.value <= keyFor(new Date())) {
       checklistEnd = e.target.value; render();
