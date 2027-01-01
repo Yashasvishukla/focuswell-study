@@ -1,6 +1,7 @@
 import { STORAGE_KEY, MODES, HABIT_COLORS, validDay, freshState, newTimer, keyFor, dateFor, segmentTime, remaining, activeSegments, startTimer, pauseTimer, finishTimer, completeTimer, portions, dailyTotals, importBackup, logBoardActivity } from './core.js';
 import { habitPage, shiftHabitPeriod } from './habits.js';
 import { boardContent } from './board-days.js';
+import { BOARD_STAGES, boardDay, possibleParents, applyBoardMove } from './board-move.js';
 import { markdown } from './markdown.js';
 import { analyticsContent } from './analytics.js';
 
@@ -196,7 +197,7 @@ function analyticsPage() {
   return heading('Study insights', 'Study analytics', 'Track your focus, board progress, and habit consistency.') +
     '<div class="analytics-page">' + analyticsContent(state, analyticsRange, { esc, dateText, compact }) + '</div>';
 }
-const stages = ['New', 'In progress', 'Done'];
+const stages = BOARD_STAGES;
 let boardFilter = keyFor(new Date()), boardLimit = 14;
 function moveItem(item, status) {
   if (item.status === status) return;
@@ -259,6 +260,31 @@ function editItem(id, parentId, initialStatus = 'New', initialDay = undefined) {
       state.items = state.items.filter(i => i.id !== id && i.parentId !== id);
     }, true);
   }
+}
+function moveBoardItem(id) {
+  const item = state.items.find(i => i.id === id);
+  if (!item) return;
+  const parents = possibleParents(state.items, item);
+  const hasChildren = state.items.some(i => i.parentId === item.id);
+  const content = '<p class="dialog-copy">' + esc(item.title) + '</p>' +
+    '<div class="field"><label for="moveParent">Parent item</label><select id="moveParent" name="moveParent"' + (hasChildren ? ' disabled' : '') + '>' +
+    '<option value=""' + (!item.parentId ? ' selected' : '') + '>No parent · Parent item</option>' +
+    parents.map(p => '<option value="' + esc(p.id) + '"' + (p.id === item.parentId ? ' selected' : '') + '>' + esc(p.title) + '</option>').join('') + '</select>' +
+    (hasChildren ? '<span class="small">Items with subtasks stay at the parent level.</span>' : '<span class="small">Choose a parent or keep this as a parent item.</span>') + '</div>' +
+    '<div class="field"><label for="moveStatus">Status</label><select id="moveStatus" name="moveStatus">' +
+    stages.map(s => '<option' + (s === item.status ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></div>' +
+    field('Study date', 'moveDay', boardDay(state, item), 'date') +
+    (hasChildren ? '<label class="board-move-check"><input type="checkbox" name="moveChildren"> Move subtasks to the same date</label>' : '');
+  modal('Move study item', content, { label: 'Move item' }, form => {
+    const parentId = hasChildren ? null : String(form.get('moveParent') || '') || null;
+    applyBoardMove(state, item, { parentId, status: String(form.get('moveStatus')), studyDay: String(form.get('moveDay') || '') || null,
+      moveChildren: form.has('moveChildren') });
+    notify('Study item moved.');
+    requestAnimationFrame(() => {
+      const control = [...document.querySelectorAll('[data-action="item-move"]')].find(el => el.dataset.id === id);
+      (control || $('boardFilter'))?.focus({ preventScroll: true });
+    });
+  });
 }
 function editHabit(id) {
   const habit = (state.habits || []).find(h => h.id === id);
@@ -559,6 +585,7 @@ document.addEventListener('click', e => {
   } else if (action === 'column-add') editItem(null, null, target.dataset.stageName);
   else if (action === 'item-add') editItem(null, target.dataset.id);
   else if (action === 'item-edit') editItem(target.dataset.id);
+  else if (action === 'item-move') moveBoardItem(target.dataset.id);
   else if (action === 'sub-toggle') {
     const item = state.items.find(i => i.id === target.dataset.id);
     if (item) { moveItem(item, item.status === 'Done' ? 'New' : 'Done'); persist(); render(); }
@@ -605,37 +632,58 @@ document.addEventListener('click', e => {
 });
 let draggedBoardItem = null;
 function clearBoardDrop() {
-  document.querySelectorAll('.board-lane.drop-target').forEach(el => el.classList.remove('drop-target'));
+  document.querySelectorAll('.drop-target').forEach(el => el.classList.remove('drop-target'));
+}
+function finishBoardDrag() {
+  draggedBoardItem = null;
+  document.body.classList.remove('board-dragging');
+  document.querySelectorAll('.board-nest-zone.is-available').forEach(el => el.classList.remove('is-available'));
+  clearBoardDrop();
 }
 document.addEventListener('dragstart', e => {
-  const grip = e.target.closest('[data-board-drag]');
-  if (!grip || page !== 'items') return;
-  draggedBoardItem = grip.dataset.boardDrag;
+  const card = e.target.closest('[data-board-drag]');
+  if (!card || page !== 'items' || e.target.closest('button, select, a, summary, input, textarea')) return;
+  const item = state.items.find(i => i.id === card.dataset.boardDrag);
+  if (!item) return;
+  draggedBoardItem = item.id;
   e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', draggedBoardItem);
+  e.dataTransfer.setData('text/plain', item.id);
+  document.body.classList.add('board-dragging');
+  const parents = new Set(possibleParents(state.items, item).map(p => p.id));
+  document.querySelectorAll('[data-nest-parent]').forEach(zone => {
+    if (parents.has(zone.dataset.nestParent)) zone.classList.add('is-available');
+  });
 });
 document.addEventListener('dragover', e => {
+  if (!draggedBoardItem) return;
+  const nest = e.target.closest('.board-nest-zone.is-available');
   const lane = e.target.closest('[data-board-lane]');
-  if (!draggedBoardItem || !lane) { clearBoardDrop(); return; }
-  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
-  clearBoardDrop(); lane.classList.add('drop-target');
+  clearBoardDrop();
+  const target = nest || lane;
+  if (!target) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move'; target.classList.add('drop-target');
 });
 document.addEventListener('drop', e => {
+  if (!draggedBoardItem) return;
+  const nest = e.target.closest('.board-nest-zone.is-available');
   const lane = e.target.closest('[data-board-lane]');
-  if (!draggedBoardItem || !lane) return;
-  e.preventDefault();
   const item = state.items.find(i => i.id === draggedBoardItem);
-  const status = lane.dataset.boardLane, day = lane.dataset.boardDate;
-  if (item && stages.includes(status) && (validDay(day) || day === 'unscheduled')) {
-    const nextDay = day === 'unscheduled' ? null : day;
-    const changed = item.status !== status || item.studyDay !== nextDay;
-    moveItem(item, status);
-    if (item.studyDay !== nextDay) { item.studyDay = nextDay; logBoardActivity(state, item, 'updated'); }
-    if (changed) { persist(); render(); notify('Study item moved.'); }
-  }
-  draggedBoardItem = null; clearBoardDrop();
+  if (!item || !lane) { finishBoardDrag(); return; }
+  e.preventDefault();
+  try {
+    if (nest) {
+      const parent = state.items.find(i => i.id === nest.dataset.nestParent);
+      if (!parent) return;
+      applyBoardMove(state, item, { parentId: parent.id, studyDay: boardDay(state, parent) });
+    } else {
+      const day = lane.dataset.boardDate;
+      applyBoardMove(state, item, { status: lane.dataset.boardLane, studyDay: day === 'unscheduled' ? null : day });
+    }
+    persist(); render(); notify(nest ? 'Subtask moved under parent.' : 'Study item moved.');
+  } catch (error) { notify(error.message); }
+  finally { finishBoardDrag(); }
 });
-document.addEventListener('dragend', () => { draggedBoardItem = null; clearBoardDrop(); });
+document.addEventListener('dragend', finishBoardDrag);
 document.addEventListener('keydown', e => {
   if (e.code !== 'Space' || e.repeat || dialog.open || page !== 'focus' || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(document.activeElement.tagName)) return;
   e.preventDefault(); $('toggle').click();

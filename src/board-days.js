@@ -66,9 +66,11 @@ export function boardContent(state, filter, limit, ui) {
         (done / subtasks.length * 100) + '%"></i></div><ul>' + subtasks.map(child =>
           '<li><button data-action="item-edit" data-id="' + esc(child.id) + '"><span>' + esc(child.title) +
           '</span><small>' + esc(child.status) + '</small></button></li>').join('') + '</ul></details>' : '';
-    return '<article class="card board-day-card ' + (isSubtask ? 'is-subtask' : 'is-parent') + '"><div class="board-day-card-head"><div>' +
+    return '<article class="card board-day-card ' + (isSubtask ? 'is-subtask' : 'is-parent') + '"' +
+      (planned ? ' draggable="true" data-board-drag="' + esc(item.id) + '"' : '') + '><div class="board-day-card-head"><div>' +
       relationship + '<h3>' + esc(item.title) + '</h3></div>' +
-      (planned ? '<span class="board-drag" draggable="true" data-board-drag="' + esc(item.id) + '" title="Drag to move item" aria-hidden="true">⠿</span>' : '') + '</div>' +
+      (planned ? '<span class="board-drag" title="Drag to move item" aria-hidden="true">⠿</span>' : '') + '</div>' +
+      (planned && !isSubtask ? '<div class="board-nest-zone" data-nest-parent="' + esc(item.id) + '">Drop to make subtask</div>' : '') +
       (!planned ? '<p class="board-day-parent">Focus session</p>' : '') +
       progress +
       '<div class="board-day-notes"><div class="board-day-note-label">Board notes</div>' + note(item.notes) + '</div>' +
@@ -76,11 +78,12 @@ export function boardContent(state, filter, limit, ui) {
         esc(compact(s.duration)) + '</div>' + note(s.notes) + '</div>').join('') +
       '<div class="board-day-actions"><select data-status="' + esc(item.id) + '" aria-label="Status for ' + esc(item.title) + '">' +
       ['New', 'In progress', 'Done'].map(s => '<option' + (status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>' +
+      button('Move', 'item-move', 'btn-quiet', '', 'data-id="' + esc(item.id) + '" aria-label="Move ' + esc(item.title) + '"') +
       button('Focus', 'item-focus', 'btn-quiet', 'play', 'data-id="' + esc(item.id) + '"') +
       (!isSubtask ? button('Add subtask', 'item-add', 'btn-quiet', 'plus', 'data-id="' + esc(item.id) + '"') : '') +
       button('Edit', 'item-edit', 'btn-quiet', '', 'data-id="' + esc(item.id) + '"') + '</div></article>';
   };
-  return '<div class="board-day-toolbar"><div><div class="overline">Study plan</div><h2>Daily study plan</h2><p class="board-lane-help">Drag items between stages or use the status picker.</p></div>' +
+  return '<div class="board-day-toolbar"><div><div class="overline">Study plan</div><h2>Daily study plan</h2><p class="board-lane-help">Drag cards between stages, or use Move to change their date or parent.</p></div>' +
     '<div class="board-day-controls"><button class="date-today" data-action="board-today" aria-pressed="' + (filter === today) + '">Today</button>' +
     '<button class="date-today" data-action="board-all" aria-pressed="' + !filter + '">All days</button>' +
     '<input type="date" id="boardFilter" aria-label="Filter board by date" value="' + esc(filter || '') + '"></div></div>' +
