@@ -1,0 +1,80 @@
+.journal-tabs { margin-bottom: 18px; }
+.analytics-toolbar, .analytics-heading, .analytics-bar-row > div:first-child, .analytics-ring-row {
+  display: flex;
+  align-items: center;
+}
+.analytics-toolbar, .analytics-heading, .analytics-bar-row > div:first-child { justify-content: space-between; gap: 10px; }
+.analytics-toolbar { flex-wrap: wrap; margin-bottom: 16px; }
+.analytics-toolbar h2 { font-size: 24px; letter-spacing: -.7px; }
+.analytics-toolbar .board-tabs { margin: 0; }
+.analytics-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.analytics-metric { padding: 17px 19px; display: flex; flex-direction: column; gap: 5px; }
+.analytics-metric span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.analytics-metric strong { font-size: clamp(23px, 3vw, 34px); letter-spacing: -1.2px; font-variant-numeric: tabular-nums; }
+.analytics-metric small, .analytics-empty { color: var(--muted); font-size: 12px; }
+.analytics-panel { padding: 20px; min-width: 0; }
+.analytics-heading { margin-bottom: 12px; align-items: flex-start; }
+.analytics-heading h2 { font-size: 20px; letter-spacing: -.5px; }
+.analytics-pill { color: var(--blue-dark); background: var(--soft); border-radius: 20px; padding: 6px 11px; font-size: 13px; font-weight: 650; }
+.analytics-line { display: block; width: 100%; height: auto; overflow: visible; }
+.analytics-line text { font-size: 13px; fill: var(--muted); }
+.analytics-gridline { stroke: var(--line); stroke-width: 1; }
+.analytics-line-path { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.analytics-axis { display: flex; justify-content: space-between; gap: 5px; color: var(--muted); font-size: 12px; }
+.analytics-breakdown { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.analytics-breakdown summary { cursor: pointer; color: var(--blue-dark); font-size: 13px; font-weight: 600; }
+.analytics-breakdown p { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.analytics-breakdown p span { color: var(--muted); }
+.analytics-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
+.analytics-bar-row { margin-top: 13px; }
+.analytics-bar-row > div:first-child { margin-bottom: 6px; font-size: 13px; }
+.analytics-bar-row strong { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.analytics-bar-row span { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.analytics-track { height: 8px; background: #e9edf5; border-radius: 8px; overflow: hidden; }
+.analytics-track i { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
+.analytics-track.mint i { background: #23845b; }
+.analytics-ring-row { gap: 18px; flex-wrap: wrap; }
+.analytics-ring { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(#9ba8bd var(--first), #4775e8 0 var(--second), #269c80 0); }
+.analytics-ring.empty { background: #e9edf5; }
+.analytics-ring span { display: grid; place-items: center; width: 82px; height: 82px; border-radius: 50%; background: #fff; font-size: 26px; font-weight: 700; }
+.analytics-legend { display: grid; gap: 8px; flex: 1; min-width: 110px; }
+.analytics-legend div { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
+.analytics-legend strong { margin-left: auto; color: var(--ink); }
+.analytics-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.stage-color-0 { background: #9ba8bd; }
+.stage-color-1 { background: #4775e8; }
+.stage-color-2 { background: #269c80; }
+.board-day-section-head h2 { font-size: 21px; letter-spacing: -.5px; }
+.board-day-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 9px; }
+.board-day-actions select { padding: 7px; border: 1px solid var(--line); border-radius: 9px; background: #f5f8ff; color: var(--blue-dark); font-size: 13px; }
+.board-day-actions .btn { min-height: 36px; padding: 6px 8px; font-size: 13px; }
+.board-day-disclosure summary { cursor: pointer; color: var(--blue-dark); font-size: 13px; font-weight: 600; margin-top: 6px; }
+.board-day-disclosure[open] .markdown-body { margin-top: 8px; }
+.board-note-excerpt:has(+ .board-day-disclosure[open]) { display: none; }
+.markdown-body { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; color: var(--ink); }
+.markdown-body > :first-child { margin-top: 0; }
+.markdown-body > :last-child { margin-bottom: 0; }
+.markdown-body p, .markdown-body ul, .markdown-body ol, .markdown-body blockquote, .markdown-body pre { margin: 8px 0; }
+.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { font-size: 18px; letter-spacing: -.3px; margin: 12px 0 5px; line-height: 1.35; }
+.markdown-body ul, .markdown-body ol { padding-left: 23px; }
+.markdown-body a { color: var(--blue-dark); text-decoration: underline; }
+.markdown-body blockquote { border-left: 3px solid #a9bdf5; padding-left: 12px; color: var(--muted); }
+.markdown-body code { background: #eaf0f8; padding: 2px 4px; border-radius: 4px; font-size: .9em; }
+.markdown-body pre { overflow-x: auto; background: #eaf0f8; padding: 12px; border-radius: 9px; }
+.markdown-body pre code { padding: 0; background: transparent; }
+.markdown-body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.markdown-body th, .markdown-body td { border: 1px solid var(--line); padding: 5px 8px; }
+.markdown-editor-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.markdown-editor-heading .board-tabs { margin: 0; }
+.markdown-editor-heading button { padding: 5px 10px; font-size: 12px; }
+.markdown-preview { min-height: 100px; border: 1px solid var(--line); border-radius: 11px; padding: 12px; background: #f8faff; }
+.markdown-editor [hidden] { display: none; }
+@media (max-width: 750px) {
+  .analytics-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .analytics-metric, .analytics-panel { padding: 13px; }
+  .analytics-panels { grid-template-columns: 1fr; }
+  .analytics-line text { font-size: 20px; }
+  .analytics-axis { font-size: 10px; }
+  .board-day-actions .btn { min-height: 44px; }
+}

@@ -117,6 +117,7 @@ export function validState(s) {
     (s.items === undefined || (Array.isArray(s.items) && s.items.length <= 5000 && s.items.every(i =>
       i && typeof i.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(i.id) &&
       (i.parentId === null || (typeof i.parentId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(i.parentId))) &&
+      (i.studyDay === undefined || i.studyDay === null || validDay(i.studyDay)) &&
       typeof i.title === 'string' && i.title.length <= 120 && typeof i.notes === 'string' &&
       ['New', 'In progress', 'Done'].includes(i.status)))) &&
     (s.activity === undefined || (Array.isArray(s.activity) && s.activity.length <= 10000 && s.activity.every(a =>

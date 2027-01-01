@@ -12,23 +12,11 @@
   color: var(--ink);
   background: #fff;
 }
-.board-day-recent { display: flex; gap: 7px; overflow-x: auto; padding: 3px 2px 12px; }
-.board-day-recent button {
-  flex: none;
-  padding: 9px 13px;
-  min-height: 40px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  color: var(--muted);
-  background: #fff;
-  font-size: 13px;
-  font-weight: 600;
-}
-.board-day-recent button[aria-pressed="true"] { color: var(--blue-dark); background: var(--soft); border-color: #c9d8ff; }
+.board-day-controls button[aria-pressed="true"] { color: var(--blue-dark); background: var(--soft); }
 .board-day-section { margin-top: 17px; }
 .board-day-section-head, .board-day-card-head, .board-day-meta { justify-content: space-between; gap: 10px; }
 .board-day-section-head { margin: 0 0 10px; }
-.board-day-section-head h3 { font-size: 17px; font-weight: 650; letter-spacing: -.3px; }
+.board-day-section-head h2 { font-size: 21px; font-weight: 650; letter-spacing: -.5px; }
 .board-day-section-head span { color: var(--muted); font-size: 12px; font-weight: 600; }
 .board-day-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .board-day-card { padding: 17px 18px; min-width: 0; }
@@ -41,17 +29,9 @@
 .board-day-status.status-active { background: #e6eeff; color: #244cc4; }
 .board-day-status.status-done { background: #e1f3e9; color: #196b47; }
 .board-day-meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
-.board-day-edit { min-height: 34px; padding: 4px 8px; font-size: 12px; }
 .board-day-notes, .board-day-session-note { border-top: 1px solid var(--line); padding-top: 11px; margin-top: 8px; }
 .board-day-note-label { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .5px; text-transform: uppercase; margin-bottom: 5px; }
-.board-day-note, .note-preview { font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.board-day-no-note, .board-day-empty p { color: var(--muted); font-size: 14px; }
-.board-day-disclosure summary { cursor: pointer; list-style: none; }
-.board-day-disclosure summary::-webkit-details-marker { display: none; }
-.note-expand { display: block; color: var(--blue-dark); font-size: 13px; font-weight: 600; margin-top: 6px; }
-.note-expand::after { content: "Show full notes"; }
-.board-day-disclosure[open] .note-preview { display: none; }
-.board-day-disclosure[open] .note-expand::after { content: "Show less"; }
+.board-day-empty p { color: var(--muted); font-size: 14px; }
 .board-day-empty { padding: 20px; margin-top: 14px; }
 .board-day-empty h3 { font-size: 16px; margin-bottom: 5px; }
 @media (max-width: 1050px) {
@@ -64,6 +44,4 @@
   .board-day-controls { width: 100%; }
   .board-day-controls input { flex: 1; }
   .board-day-card { padding: 14px; }
-  .board-day-edit { min-height: 44px; }
-  .board-day-recent button { min-height: 44px; }
 }
