@@ -215,12 +215,13 @@ function itemsPage() {
     button('Add item', 'item-add', 'btn-primary', 'plus')) +
     boardContent(state, boardFilter, boardLimit, { esc, dateText, button, compact });
 }
-function editItem(id, parentId, initialStatus = 'New') {
+function editItem(id, parentId, initialStatus = 'New', initialDay = undefined) {
   const item = state.items.find(i => i.id === id);
   const parent = state.items.find(i => i.id === parentId);
   const created = (state.activity || []).find(a => a.itemId === id && a.action === 'created');
   const studyDay = item ? (Object.hasOwn(item, 'studyDay') ? item.studyDay || '' : created?.day || '') :
-    parent?.studyDay || boardFilter || keyFor(new Date());
+    initialDay !== undefined ? (initialDay === 'unscheduled' ? '' : initialDay) :
+      parent?.studyDay || boardFilter || keyFor(new Date());
   const content = field(parentId || item?.parentId ? 'Subtask name' : 'Study item name', 'itemTitle', item?.title || '', 'text', 'maxlength="120" required') +
     field('Study date', 'itemDay', studyDay, 'date') +
     '<div class="field"><label for="itemStatus">Status</label><select id="itemStatus" name="itemStatus">' +
@@ -293,6 +294,7 @@ function editHabit(id) {
   }
 }
 function render() {
+  const laneScroll = new Map([...document.querySelectorAll('[data-board-lanes]')].map(el => [el.dataset.boardLanes, el.scrollLeft]));
   checklistObserver?.disconnect();
   if (checklistFrame) { cancelAnimationFrame(checklistFrame); checklistFrame = null; }
   $('app').innerHTML = '<div class="app-shell">' + sidebar() + '<main class="main page-' + page + '" id="main" tabindex="-1">' +
@@ -302,6 +304,7 @@ function render() {
     motivationCard() +
     (page === 'focus' ? focusPage() : page === 'items' ? itemsPage() : page === 'calendar' ? calendarPage() :
       page === 'habits' ? habitPage(state, habitView, habitDate, { end: checklistEnd, size: checklistSize }, { esc, heading, button, icon, dateText }) : journalPage()) + '</main></div>';
+  if (page === 'items') document.querySelectorAll('[data-board-lanes]').forEach(el => { el.scrollLeft = laneScroll.get(el.dataset.boardLanes) || 0; });
   if (page === 'focus') {
     $('subject').addEventListener('input', e => { state.subject = e.target.value; persist(); });
     $('notes').addEventListener('input', e => { state.notes = e.target.value; persist(); });
@@ -570,6 +573,9 @@ document.addEventListener('click', e => {
     if (sessionExpired) showReauth();
     else if (conflict) showConflict();
     else if (pending) flush();
+  } else if (action === 'board-lane-add') {
+    if (stages.includes(target.dataset.stage) && (validDay(target.dataset.dayKey) || target.dataset.dayKey === 'unscheduled'))
+      editItem(null, null, target.dataset.stage, target.dataset.dayKey);
   } else if (action === 'column-add') editItem(null, null, target.dataset.stageName);
   else if (action === 'item-add') editItem(null, target.dataset.id);
   else if (action === 'item-edit') editItem(target.dataset.id);
@@ -630,6 +636,39 @@ document.addEventListener('click', e => {
     const d = new Date(); month = new Date(d.getFullYear(), d.getMonth(), 1); selected = keyFor(d); renderCalendar();
   }
 });
+let draggedBoardItem = null;
+function clearBoardDrop() {
+  document.querySelectorAll('.board-lane.drop-target').forEach(el => el.classList.remove('drop-target'));
+}
+document.addEventListener('dragstart', e => {
+  const grip = e.target.closest('[data-board-drag]');
+  if (!grip || page !== 'items') return;
+  draggedBoardItem = grip.dataset.boardDrag;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', draggedBoardItem);
+});
+document.addEventListener('dragover', e => {
+  const lane = e.target.closest('[data-board-lane]');
+  if (!draggedBoardItem || !lane) { clearBoardDrop(); return; }
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  clearBoardDrop(); lane.classList.add('drop-target');
+});
+document.addEventListener('drop', e => {
+  const lane = e.target.closest('[data-board-lane]');
+  if (!draggedBoardItem || !lane) return;
+  e.preventDefault();
+  const item = state.items.find(i => i.id === draggedBoardItem);
+  const status = lane.dataset.boardLane, day = lane.dataset.boardDate;
+  if (item && stages.includes(status) && (validDay(day) || day === 'unscheduled')) {
+    const nextDay = day === 'unscheduled' ? null : day;
+    const changed = item.status !== status || item.studyDay !== nextDay;
+    moveItem(item, status);
+    if (item.studyDay !== nextDay) { item.studyDay = nextDay; logBoardActivity(state, item, 'updated'); }
+    if (changed) { persist(); render(); notify('Study item moved.'); }
+  }
+  draggedBoardItem = null; clearBoardDrop();
+});
+document.addEventListener('dragend', () => { draggedBoardItem = null; clearBoardDrop(); });
 document.addEventListener('keydown', e => {
   if (e.code !== 'Space' || e.repeat || dialog.open || page !== 'focus' || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(document.activeElement.tagName)) return;
   e.preventDefault(); $('toggle').click();

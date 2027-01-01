@@ -31,6 +31,7 @@ export function boardContent(state, filter, limit, ui) {
     if (matches?.length !== 1 || !validDay(session.day)) continue;
     add(session.day, matches[0]).sessions.push(session);
   }
+  if (!groups.has(filter || today)) groups.set(filter || today, new Map());
   const rank = day => day === today ? 0 : day === 'unscheduled' ? 2 : day > today ? 1 : 3;
   const days = [...groups.keys()].filter(day => !filter || day === filter).sort((a, b) =>
     rank(a) - rank(b) || (rank(a) === 1 ? a.localeCompare(b) : b.localeCompare(a)));
@@ -45,10 +46,10 @@ export function boardContent(state, filter, limit, ui) {
   };
   const card = ({ item, sessions, planned }) => {
     const parent = byId.get(item.parentId), status = item.status;
-    const statusClass = status === 'Done' ? 'done' : status === 'In progress' ? 'active' : 'neutral';
     return '<article class="card board-day-card"><div class="board-day-card-head"><div>' +
       (item.parentId ? '<p class="board-day-parent">Subtask' + (parent ? ' · ' + esc(parent.title) : '') + '</p>' : '') +
-      '<h3>' + esc(item.title) + '</h3></div><span class="board-day-status status-' + statusClass + '">' + esc(status) + '</span></div>' +
+      '<h3>' + esc(item.title) + '</h3></div>' +
+      (planned ? '<span class="board-drag" draggable="true" data-board-drag="' + esc(item.id) + '" title="Drag to move item" aria-hidden="true">⠿</span>' : '') + '</div>' +
       (!planned ? '<p class="board-day-parent">Focus session</p>' : '') +
       '<div class="board-day-notes"><div class="board-day-note-label">Board notes</div>' + note(item.notes) + '</div>' +
       sessions.map(s => '<div class="board-day-session-note"><div class="board-day-note-label">Focus notes · ' +
@@ -59,14 +60,21 @@ export function boardContent(state, filter, limit, ui) {
       (!item.parentId ? button('Subtask', 'item-add', 'btn-quiet', 'plus', 'data-id="' + esc(item.id) + '"') : '') +
       button('Edit', 'item-edit', 'btn-quiet', '', 'data-id="' + esc(item.id) + '"') + '</div></article>';
   };
-  return '<div class="board-day-toolbar"><div><div class="overline">Study plan</div><h2>Daily study plan</h2></div>' +
+  return '<div class="board-day-toolbar"><div><div class="overline">Study plan</div><h2>Daily study plan</h2><p class="board-lane-help">Drag items between stages or use the status picker.</p></div>' +
     '<div class="board-day-controls"><button class="date-today" data-action="board-all" aria-pressed="' + !filter + '">All days</button>' +
     '<input type="date" id="boardFilter" aria-label="Filter board by date" value="' + esc(filter || '') + '"></div></div>' +
     (days.length ? days.slice(0, limit).map(day => {
       const rows = [...groups.get(day).values()].sort((a, b) => Number(!!a.item.parentId) - Number(!!b.item.parentId));
+      const lanes = ['New', 'In progress', 'Done'].map((stage, index) => {
+        const laneRows = rows.filter(row => row.item.status === stage);
+        return '<section class="board-lane lane-' + index + '" data-board-lane="' + stage + '" data-board-date="' + esc(day) + '" aria-label="' + esc(stage) + '">' +
+          '<div class="board-lane-heading"><div class="board-lane-title"><i aria-hidden="true"></i><h3>' + stage + '</h3><span>' + laneRows.length + '</span></div>' +
+          '<button class="board-lane-add" data-action="board-lane-add" data-stage="' + stage + '" data-day-key="' + esc(day) + '" aria-label="Add item to ' + stage + '">+</button></div>' +
+          '<div class="board-lane-cards">' + (laneRows.length ? laneRows.map(card).join('') : '<div class="board-lane-empty">No items</div>') + '</div></section>';
+      }).join('');
       return '<section class="board-day-section"><div class="board-day-section-head"><h2>' + esc(label(day)) +
-        '</h2><span>' + rows.length + (rows.length === 1 ? ' item' : ' items') + '</span></div><div class="board-day-cards">' +
-        rows.map(card).join('') + '</div></section>';
+        '</h2><span>' + rows.length + (rows.length === 1 ? ' item' : ' items') + '</span></div><div class="board-lanes" data-board-lanes="' + esc(day) + '">' +
+        lanes + '</div></section>';
     }).join('') : '<div class="card board-day-empty"><h3>No study items here</h3><p class="small">Add an item or choose another date.</p></div>') +
     (days.length > limit ? button('Show more days', 'board-more', 'btn-secondary') : '');
 }
