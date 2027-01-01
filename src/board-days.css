@@ -85,3 +85,31 @@
   .board-lane-add { width: 40px; height: 40px; }
   .board-lane-help { font-size: 12px; }
 }
+
+.board-day-card.is-parent { border-top: 3px solid #527ce1; }
+.board-day-card.is-subtask {
+  margin-left: 10px;
+  border-left: 3px solid #a9b8d1;
+  background: #f9fbff;
+}
+.board-hierarchy-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: .15px; margin-bottom: 6px; }
+.parent-label { color: #3155ad; }
+.subtask-label { color: #536581; }
+.board-parent-reference { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 6px; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.board-parent-link { color: var(--blue-dark); font-weight: 650; text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.board-subtasks { margin-top: 10px; padding: 9px 10px; border-radius: 10px; background: #edf3ff; }
+.board-subtasks summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer; font-size: 12px; color: #3155ad; font-weight: 650; }
+.board-subtasks summary::before { content: '›'; font-size: 16px; line-height: 1; }
+.board-subtasks[open] summary::before { transform: rotate(90deg); }
+.board-subtasks summary span { margin-right: auto; }
+.board-subtasks strong { font-size: 11px; white-space: nowrap; }
+.board-subtask-track { height: 4px; background: #d3dff5; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+.board-subtask-track i { display: block; height: 100%; background: #527ce1; border-radius: inherit; }
+.board-subtasks ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.board-subtasks li + li { border-top: 1px solid #d8e3f5; }
+.board-subtasks li button { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; width: 100%; text-align: left; padding: 7px 0; color: var(--ink); font-size: 12px; }
+.board-subtasks li button span { overflow-wrap: anywhere; min-width: 0; }
+.board-subtasks li small { color: var(--muted); white-space: nowrap; }
+@media (max-width: 650px) {
+  .board-subtasks summary, .board-parent-link { min-height: 32px; }
+}

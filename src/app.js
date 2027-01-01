@@ -214,7 +214,7 @@ function editItem(id, parentId, initialStatus = 'New', initialDay = undefined) {
   const created = (state.activity || []).find(a => a.itemId === id && a.action === 'created');
   const studyDay = item ? (Object.hasOwn(item, 'studyDay') ? item.studyDay || '' : created?.day || '') :
     initialDay !== undefined ? (initialDay === 'unscheduled' ? '' : initialDay) :
-      parent?.studyDay || boardFilter || keyFor(new Date());
+      parent && Object.hasOwn(parent, 'studyDay') ? parent.studyDay || '' : parent?.studyDay || boardFilter || keyFor(new Date());
   const content = field(parentId || item?.parentId ? 'Subtask name' : 'Study item name', 'itemTitle', item?.title || '', 'text', 'maxlength="120" required') +
     field('Study date', 'itemDay', studyDay, 'date') +
     '<div class="field"><label for="itemStatus">Status</label><select id="itemStatus" name="itemStatus">' +
@@ -225,7 +225,7 @@ function editItem(id, parentId, initialStatus = 'New', initialDay = undefined) {
     '<textarea id="itemNotes" name="itemNotes" maxlength="12000" placeholder="Write notes using Markdown…">' + esc(item?.notes || '') +
     '</textarea><div class="markdown-body markdown-preview" id="itemPreview" hidden></div>' +
     '<span class="small">Supports headings, lists, links, and code.</span></div>';
-  modal(item ? 'Edit study item' : parentId ? 'Add subtask' : 'Add study item', content, { label: 'Save item' }, form => {
+  modal(item ? (item.parentId ? 'Edit subtask' : 'Edit study item') : parentId ? 'Add subtask' : 'Add study item', content, { label: 'Save item' }, form => {
     const title = String(form.get('itemTitle')).trim();
     if (!title) throw new Error('Enter an item name.');
     const day = String(form.get('itemDay') || '');
@@ -254,7 +254,7 @@ function editItem(id, parentId, initialStatus = 'New', initialDay = undefined) {
     const del = document.createElement('button');
     del.type = 'button'; del.className = 'btn btn-danger'; del.textContent = 'Delete item';
     dialog.querySelector('.actions').prepend(del);
-    del.onclick = () => confirm('Delete study item?', 'This also removes its subtasks.', 'Delete item', () => {
+    del.onclick = () => confirm(item.parentId ? 'Delete subtask?' : 'Delete study item?', item.parentId ? 'This removes the subtask.' : 'This also removes its subtasks.', 'Delete item', () => {
       state.items.filter(i => i.id === id || i.parentId === id).forEach(i => logBoardActivity(state, i, 'deleted'));
       state.items = state.items.filter(i => i.id !== id && i.parentId !== id);
     }, true);
