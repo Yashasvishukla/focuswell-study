@@ -1,6 +1,6 @@
 # Focuswell
 
-Focuswell combines a Pomodoro timer, daily study board, calendar, habit tracker, and journal with analytics. Each account has its own workspace and subtasks.
+Focuswell combines a Pomodoro timer, daily study board, calendar, habit tracker, and analytics. Each account has its own workspace and subtasks.
 
 ## Run locally
 
@@ -39,7 +39,7 @@ For an existing shared workspace, create a new account and use **Settings → Im
 
 Changes save automatically. Concurrent edits use revision checks and prompt before replacing another tab's changes. The timer uses wall clock time and completes at its scheduled end when the app is reopened.
 
-Study items have an optional study date and support Markdown notes with a preview. The journal analytics summarize saved focus sessions, board activity, and habit checks over 7, 30, or 90 days. Board completion history reflects recorded activity. Focus notes appear on board items when the session label matches a unique item title.
+Study items have an optional study date and support Markdown notes with a preview. Analytics summarize saved focus sessions, board activity, and habit checks over 7, 30, or 90 days. Board completion history reflects recorded activity. Focus notes appear on board items when the session label matches a unique item title.
 
 ## Development
 

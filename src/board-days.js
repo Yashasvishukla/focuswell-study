@@ -61,7 +61,8 @@ export function boardContent(state, filter, limit, ui) {
       button('Edit', 'item-edit', 'btn-quiet', '', 'data-id="' + esc(item.id) + '"') + '</div></article>';
   };
   return '<div class="board-day-toolbar"><div><div class="overline">Study plan</div><h2>Daily study plan</h2><p class="board-lane-help">Drag items between stages or use the status picker.</p></div>' +
-    '<div class="board-day-controls"><button class="date-today" data-action="board-all" aria-pressed="' + !filter + '">All days</button>' +
+    '<div class="board-day-controls"><button class="date-today" data-action="board-today" aria-pressed="' + (filter === today) + '">Today</button>' +
+    '<button class="date-today" data-action="board-all" aria-pressed="' + !filter + '">All days</button>' +
     '<input type="date" id="boardFilter" aria-label="Filter board by date" value="' + esc(filter || '') + '"></div></div>' +
     (days.length ? days.slice(0, limit).map(day => {
       const rows = [...groups.get(day).values()].sort((a, b) => Number(!!a.item.parentId) - Number(!!b.item.parentId));

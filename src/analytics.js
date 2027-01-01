@@ -63,7 +63,7 @@ export function analyticsContent(state, range, ui) {
     (habits.length ? [...habits].sort((a, b) => b.count - a.count).map(h => '<div class="analytics-bar-row"><div><strong>' + esc(h.title) +
       '</strong><span>' + h.count + ' / ' + range + ' days</span></div><div class="analytics-track mint"><i style="width:' +
       (h.count / range * 100) + '%"></i></div></div>').join('') : '<p class="analytics-empty">Add habits to track consistency.</p>') + '</section>';
-  return '<div class="analytics-toolbar"><div><h2>Study analytics</h2><p class="small">' +
+  return '<div class="analytics-toolbar"><div><h2>Overview</h2><p class="small">' +
     esc(dateText(dateFor(days[0]))) + ' – ' + esc(dateText(dateFor(days.at(-1)))) + '</p></div><div class="board-tabs" aria-label="Analytics period">' +
     [7, 30, 90].map(n => '<button data-action="analytics-range" data-range="' + n + '" aria-pressed="' + (n === range) + '">' + n + ' days</button>').join('') +
     '</div></div><div class="analytics-metrics">' +

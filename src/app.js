@@ -1,6 +1,5 @@
 import { STORAGE_KEY, MODES, HABIT_COLORS, validDay, freshState, newTimer, keyFor, dateFor, segmentTime, remaining, activeSegments, startTimer, pauseTimer, finishTimer, completeTimer, portions, dailyTotals, importBackup, logBoardActivity } from './core.js';
 import { habitPage, shiftHabitPeriod } from './habits.js';
-import { journalContent } from './journal.js';
 import { boardContent } from './board-days.js';
 import { markdown } from './markdown.js';
 import { analyticsContent } from './analytics.js';
@@ -13,6 +12,7 @@ const icons = {
   play: '<path d="m8 5 11 7-11 7Z"/>', pause: '<path d="M8 5v14m8-14v14"/>',
   reset: '<path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/>', check: '<path d="m5 12 4 4L19 6"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>', target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  analytics: '<path d="M4 20h16M7 16v-5m5 5V5m5 11V8"/>',
   board: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m6-16v16"/>',
   habits: '<rect x="4" y="4" width="16" height="16" rx="5"/><path d="m8 12 3 3 5-6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
@@ -22,14 +22,12 @@ function icon(name, size = 20) {
 }
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const labels = { focus: 'Focus timer', items: 'Study board', calendar: 'Calendar', journal: 'Journal & analytics', habits: 'Habit tracker' };
+const labels = { focus: 'Focus timer', items: 'Study board', calendar: 'Calendar', analytics: 'Analytics', habits: 'Habit tracker' };
 let state = freshState(), storageOK = true, page = 'focus', toastTimeout;
 let revision = 0, loaded = false, pending = false, saving = false, saveTimer, conflict = null, sessionExpired = false, accountId = null;
 let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selected = keyFor(new Date());
-let query = '';
-let journalTopic = null, journalDetailOpen = false;
-let journalView = 'journal', analyticsRange = 30;
+let analyticsRange = 30;
 let habitView = 'day', habitDate = keyFor(new Date());
 let checklistEnd = keyFor(new Date()), checklistSize = 1;
 let checklistObserver, checklistFrame;
@@ -145,8 +143,8 @@ function settle() {
   return true;
 }
 function sidebar() {
-  const navIcons = { focus: 'timer', items: 'board', calendar: 'calendar', journal: 'book', habits: 'habits' };
-  const mobileLabels = { focus: 'Focus', items: 'Board', calendar: 'Calendar', journal: 'Journal', habits: 'Habits' };
+  const navIcons = { focus: 'timer', items: 'board', calendar: 'calendar', analytics: 'analytics', habits: 'habits' };
+  const mobileLabels = { focus: 'Focus', items: 'Board', calendar: 'Calendar', analytics: 'Analytics', habits: 'Habits' };
   return '<aside class="sidebar"><div class="brand"><div class="brand-icon">' + icon('timer', 26) + '</div><div><div class="brand-name">Focuswell</div><div class="brand-caption">Study workspace</div></div></div>' +
     '<div><div class="nav-label">Workspace</div><nav class="nav" aria-label="Main navigation">' +
     Object.keys(labels).map(p => '<button class="nav-button" data-page="' + p + '" ' + (page === p ? 'aria-current="page"' : '') + '>' + icon(navIcons[p]) + '<span class="nav-full">' + labels[p] + '</span><span class="nav-short">' + mobileLabels[p] + '</span></button>').join('') +
@@ -184,7 +182,7 @@ function focusPage() {
     '<div class="card progress-card"><div class="card-heading"><h2>Today’s focus</h2>' + icon('target', 21) + '</div>' +
     '<div class="stat-line"><span class="stat-value" id="todayTotal"></span><span class="small" id="goalPercent"></span></div>' +
     '<div class="track"><span id="todayTrack"></span></div><div class="small" id="goalDetail"></div></div></div></div>' +
-    '<div class="section"><div class="section-heading"><h2>Recent sessions</h2>' + button('Open journal', 'journal', 'btn-quiet', 'chevron') + '</div>' +
+    '<div class="section"><div class="section-heading"><h2>Recent sessions</h2>' + button('Open analytics', 'analytics', 'btn-quiet', 'chevron') + '</div>' +
     '<div class="card" id="recentList"></div></div>';
 }
 function calendarPage() {
@@ -194,17 +192,12 @@ function calendarPage() {
     button('›', 'next', 'btn-secondary', '', 'aria-label="Next month"') + '</div></div><div class="small" id="monthTotal"></div>' +
     '<div id="calendarGrid" class="calendar-grid"></div></div><div class="section"><div class="section-heading"><h2 id="selectedTitle"></h2></div><div class="card" id="dayList"></div></div>';
 }
-function journalPage() {
-  return heading('Study history', 'Study journal & analytics', 'Review your notes and study patterns.',
-    button('Add session', 'add', 'btn-primary', 'plus')) +
-    '<div class="board-tabs journal-tabs" aria-label="Journal and analytics views">' +
-    ['journal', 'analytics'].map(v => '<button data-action="journal-view" data-view="' + v + '" aria-pressed="' +
-      (journalView === v) + '">' + (v === 'journal' ? 'Journal' : 'Analytics') + '</button>').join('') + '</div>' +
-    (journalView === 'analytics' ? '<div class="analytics-page">' + analyticsContent(state, analyticsRange, { esc, dateText, compact }) + '</div>' :
-      '<div class="field search-field"><label for="search">Search topics and notes</label><input id="search" type="search" placeholder="Search topics or notes…" value="' + esc(query) + '"></div><div id="journalList"></div>');
+function analyticsPage() {
+  return heading('Study insights', 'Study analytics', 'Track your focus, board progress, and habit consistency.') +
+    '<div class="analytics-page">' + analyticsContent(state, analyticsRange, { esc, dateText, compact }) + '</div>';
 }
 const stages = ['New', 'In progress', 'Done'];
-let boardFilter = '', boardLimit = 14;
+let boardFilter = keyFor(new Date()), boardLimit = 14;
 function moveItem(item, status) {
   if (item.status === status) return;
   logBoardActivity(state, item, 'moved', item.status, status);
@@ -303,18 +296,12 @@ function render() {
     '<button class="local-pill" data-action="save-status" title="Review save status"><i class="status-dot"></i><span id="storageBadge">Database saved</span></button></div></div>' +
     motivationCard() +
     (page === 'focus' ? focusPage() : page === 'items' ? itemsPage() : page === 'calendar' ? calendarPage() :
-      page === 'habits' ? habitPage(state, habitView, habitDate, { end: checklistEnd, size: checklistSize }, { esc, heading, button, icon, dateText }) : journalPage()) + '</main></div>';
+      page === 'habits' ? habitPage(state, habitView, habitDate, { end: checklistEnd, size: checklistSize }, { esc, heading, button, icon, dateText }) : analyticsPage()) + '</main></div>';
   if (page === 'items') document.querySelectorAll('[data-board-lanes]').forEach(el => { el.scrollLeft = laneScroll.get(el.dataset.boardLanes) || 0; });
   if (page === 'focus') {
     $('subject').addEventListener('input', e => { state.subject = e.target.value; persist(); });
     $('notes').addEventListener('input', e => { state.notes = e.target.value; persist(); });
     renderList('recentList', state.entries.slice(0, 4));
-  }
-  if (page === 'journal' && $('search')) {
-    $('search').addEventListener('input', e => {
-      query = e.target.value; journalTopic = null; journalDetailOpen = false; renderJournal();
-    });
-    renderJournal();
   }
   if (page === 'calendar') renderCalendar();
   if (page === 'habits') {
@@ -377,13 +364,6 @@ function renderList(id, entries, day) {
       button('Edit', 'edit', 'btn-quiet', '', 'data-id="' + esc(e.id) + '"') +
       button('Delete', 'delete', 'btn-quiet', '', 'data-id="' + esc(e.id) + '"') + '</div></div>';
   }).join('') : '<div class="empty">No sessions yet. Your saved focus sessions will appear here.</div>';
-}
-function renderJournal() {
-  const container = $('journalList');
-  if (!container) return;
-  const result = journalContent(state.entries, query, journalTopic, journalDetailOpen, { esc, dateText, compact, button });
-  journalTopic = result.selected;
-  container.innerHTML = result.html;
 }
 function renderCalendar() {
   const y = month.getFullYear(), m = month.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
@@ -553,8 +533,8 @@ document.addEventListener('click', e => {
   if (target.dataset.day) { selected = target.dataset.day; renderCalendar(); return; }
   const action = target.dataset.action;
   if (!action) return;
-  if (action === 'board-all') {
-    boardFilter = ''; boardLimit = 14; render();
+  if (action === 'board-all' || action === 'board-today') {
+    boardFilter = action === 'board-today' ? keyFor(new Date()) : ''; boardLimit = 14; render();
   } else if (action === 'board-more') {
     boardLimit += 14; render();
   } else if (action === 'habit-add') editHabit();
@@ -601,26 +581,13 @@ document.addEventListener('click', e => {
   } else if (action === 'reset') resetTimer();
   else if (action === 'finish') saveSession();
   else if (action === 'settings') settings();
-  else if (action === 'journal') { journalView = 'journal'; navigate('journal'); }
-  else if (action === 'journal-view') {
-    if (['journal', 'analytics'].includes(target.dataset.view)) { journalView = target.dataset.view; render(); }
-  } else if (action === 'analytics-range') {
+  else if (action === 'analytics') navigate('analytics');
+  else if (action === 'analytics-range') {
     const range = Number(target.dataset.range);
     if ([7, 30, 90].includes(range)) {
       analyticsRange = range; render();
       document.querySelector('[data-action="analytics-range"][data-range="' + range + '"]')?.focus({ preventScroll: true });
     }
-  }
-  else if (action === 'journal-topic') {
-    journalTopic = target.dataset.topic; journalDetailOpen = true; renderJournal();
-    const topicButton = [...document.querySelectorAll('[data-action="journal-topic"]')].find(b => b.dataset.topic === journalTopic);
-    if (topicButton?.getClientRects().length) topicButton.focus({ preventScroll: true });
-    else { $('journalTopicHeading')?.focus(); $('journalTopicHeading')?.scrollIntoView({ block: 'start' }); }
-  } else if (action === 'journal-back') {
-    journalDetailOpen = false; renderJournal();
-    [...document.querySelectorAll('[data-action="journal-topic"]')].find(b => b.dataset.topic === journalTopic)?.focus();
-  } else if (action === 'journal-clear') {
-    query = ''; journalTopic = null; journalDetailOpen = false; $('search').value = ''; renderJournal(); $('search').focus();
   }
   else if (action === 'add') editEntry();
   else if (action === 'edit') editEntry(target.dataset.id);
